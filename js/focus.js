@@ -18,6 +18,7 @@
     function reconcileFocusSession(now = new Date()) {
       if (state.currentFocus == null) return false;
       const session = normalizeFocusSession(state.currentFocus);
+      if (session?.localDateKey === dateKey(now) && typeof vacationDay === 'function' && vacationDay(session.localDateKey)) return false;
       if (!session || session.localDateKey !== dateKey(now)
         || !focusSourceAvailable(session.sourceType, session.sourceId, session.localDateKey)) {
         state.currentFocus = null;
@@ -35,6 +36,7 @@
     }
 
     function startFocusSession(sourceType, sourceId, { replaceSessionId = null, now = new Date() } = {}) {
+      if (typeof vacationDay==='function' && vacationDay(dateKey(now))) return false;
       runAutomaticChecks({ now, showToast: false });
       if (!focusSourceAvailable(sourceType, sourceId, dateKey(now))) return false;
       const current = normalizeFocusSession(state.currentFocus);

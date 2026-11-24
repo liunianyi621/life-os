@@ -24,8 +24,6 @@ function renderGoals() {
   const goals=(state.longTermGoals||[]).filter(g=>goalFilter==='active'?g.status==='active':g.status!=='active').slice().sort((a,b)=>a.deadline.localeCompare(b.deadline));
   list.innerHTML=goals.length?goals.map(goalCardHtml).join(''):'<p class="empty-state">暂无目标</p>';
   document.querySelectorAll('[data-goal-filter]').forEach(b=>b.classList.toggle('active',b.dataset.goalFilter===goalFilter));
-  const summary=document.getElementById('fundSummary');
-  if(summary)summary.innerHTML=`当前金币 ${state.coins} · 基金 ${state.rewards.length} 项 · 已达成 ${state.achievements.length}<div>${state.rewards.slice(0,2).map(r=>`${escapeHtml(r.name)} · ${Math.round(100*(r.currentCoins||0)/(r.totalCoins||1))}%`).join('　')}</div>`;
 }
 function goalSheet(title,body,mode='goal-detail') {
   sheetMode=mode;els.sheetTitle.textContent=title;els.sheetForm.innerHTML=keyboardFormSheetHtml({bodyHtml:body,submitLabel:mode==='goal-edit'?'保存目标':mode==='goal-action'?'加入今日重点':'关闭'});

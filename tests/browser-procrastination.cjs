@@ -38,7 +38,7 @@ const server = http.createServer((req,res) => {
  assert.equal(await page.evaluate(()=>procrastinationEvents().length),1);
  assert.equal(await page.evaluate(()=>JSON.stringify(state.currentFocus)),focusBefore);
  await page.reload(); await page.waitForFunction(()=>typeof LifeOSPersistence==='undefined'||LifeOSPersistence.writable);assert.equal(await page.evaluate(()=>procrastinationEvents(dateKey()).length),1);
- assert.deepEqual(await page.locator('#todayModeBar button').evaluateAll(nodes=>nodes.map(n=>n.dataset.selectDayMode)),['vacation','normal','sprint']);
+ assert.deepEqual(await page.locator('#todayModeBar button').evaluateAll(nodes=>nodes.map(n=>n.dataset.selectDayMode)),['vacation','sprint']);
  await page.waitForTimeout(100);assert.equal(await page.locator('#homeCoins').innerText(),'123');
  const geometry=await page.evaluate(()=>{const h=document.querySelector('.home-header h1').getBoundingClientRect(),d=document.getElementById('todayDate').getBoundingClientRect();return {sameLine:d.top<h.bottom&&d.bottom>h.top};});
  assert.ok(geometry.sameLine);
@@ -61,17 +61,27 @@ const server = http.createServer((req,res) => {
  const evidence=path.join(root,'outputs/life-rpg/test-evidence');fs.mkdirSync(evidence,{recursive:true});await page.waitForTimeout(250);await page.screenshot({path:path.join(evidence,'awareness-'+width+'.png'),fullPage:true});
  await page.locator('[data-nav="stats"]').tap();await page.waitForTimeout(300);
  assert.equal(await page.locator('[data-record-marker]').count(),0);
- assert.equal(await page.locator('[data-marker-day]').count(),28);
- const today=await page.evaluate(()=>dateKey());
- await page.locator('[data-marker-day="'+today+'"]').tap();
- assert.match(await page.locator('#markerDayDetail').innerText(),/1 次/);
- assert.match(await page.locator('.marker-summary').innerText(),/最近 7 天 1 次/);
+ assert.equal(await page.locator('#procrastinationChart,[data-marker-day]').count(),0);
+ assert.equal(await page.locator('#heatmapChart [data-day-detail]').count()>0,true);
+ assert.equal(await page.evaluate(()=>procrastinationEvents(dateKey()).length),1);
+ assert.match(await page.locator('#achievementsList h3').innerText(),/^已达成成就\s+0$/);
+ await page.evaluate(()=>{state.rewards=[{id:'fund',name:'旅行储备',currentCoins:50,totalCoins:200}];
+   state.achievements=[{id:'past',name:'摄影基金',date:dateKey(),completedAt:new Date().toISOString(),totalCoins:500}];
+   saveState();render();});
+ assert.equal(await page.locator('#fundSummary progress').getAttribute('value'),'25');
+ assert.match(await page.locator('#achievementsList').innerText(),/摄影基金/);
+ assert.equal(await page.locator('#achievementsList').evaluate(el=>el.parentNode===document.getElementById('fundSummary').parentNode),true);
+ assert.doesNotMatch(await page.locator('.goal-fund-entry').innerText(),/当前金币|当前金库/);
+ assert.equal(await page.locator('#statCoins').innerText(),'123');
  const out=path.join(root,'outputs/life-rpg/test-evidence');fs.mkdirSync(out,{recursive:true});
- await page.screenshot({path:path.join(out,'marker-'+width+'.png'),fullPage:true});
+ await page.screenshot({path:path.join(out,'stats-funds-'+width+'.png'),fullPage:true});
  assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth),false);
  assert.equal(await page.evaluate(()=>state.coins),123.45);
  assert.equal(await page.evaluate(()=>state.history.length),0);
- assert.deepEqual(errors,[]);console.log(JSON.stringify({width,record:true,undo:true,reload:true,grid:28,coinsUnchanged:true}));
+ await page.locator('[data-open-funds]').tap();
+ assert.equal(await page.locator('[data-view=rewards]').isVisible(),true);
+ assert.match(await page.locator('#rewardList').innerText(),/旅行储备/);
+ assert.deepEqual(errors,[]);console.log(JSON.stringify({width,record:true,undo:true,reload:true,calendarHeatmap:true,coinsUnchanged:true}));
  await context.close();
  }
  }finally{await browser?.close();server.closeAllConnections();await new Promise(r=>server.close(r));}

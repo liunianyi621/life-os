@@ -214,7 +214,7 @@
     function completeTask(taskId, sourceEl = null) {
       if (runAutomaticChecks({ showToast: false })) render();
       const task = todayTasks().find(item => item.id === taskId);
-      if (!task || taskIsSettled(task) || (taskAutomaticFailureEnabled(task) && taskSlotExpired(task))) return;
+      if (!task || taskIsSettled(task) || (typeof vacationDay==='function'&&vacationDay()) || (taskAutomaticFailureEnabled(task) && taskSlotExpired(task))) return;
       const habitId = taskHabitId(task);
       const habitDate = taskSettlementDay(task);
       if (habitId && (habitCompletedOnDate(habitId, habitDate) || habitFailedOnDate(habitId, habitDate))) return;
@@ -478,7 +478,7 @@
       const now = options.now instanceof Date ? options.now : new Date();
       if (!automatic && runAutomaticChecks({ showToast: false })) render();
       const task = (automatic ? state.tasks : todayTasks()).find(item => item.id === taskId);
-      if (!task || taskIsSettled(task)) return;
+      if (!task || taskIsSettled(task) || (typeof vacationDay==='function'&&vacationDay(taskSettlementDay(task)||dateKey(now)))) return;
       if (automatic && !taskAutomaticFailureEnabled(task)) return;
       if (automatic && taskAutoFailedOnDate(task.id, taskSettlementDay(task), buildSettledEventKeys())) return;
       const before = automatic ? null : JSON.stringify(state);
@@ -731,9 +731,10 @@
       try {
         if(state.dayModes!==undefined && (typeof modeDataValid!=='function' || !modeDataValid(state.dayModes)))throw Error('Invalid or unavailable day-mode data');
         const activated = dailyHabitActivationRequested ? activateDailyHabitSystem(now) : false;
-        const unifiedChanged=typeof migrateUnifiedPriorities==="function" && migrateUnifiedPriorities(now);
         const modeObserved=typeof observeDayMode==='function' && observeDayMode(now);
-        deadlines = settleTaskSlotDeadlines(now);
+        const unifiedChanged=typeof migrateUnifiedPriorities==="function" && (typeof vacationDay!=='function'||!vacationDay(dateKey(now))) && migrateUnifiedPriorities(now);
+        const resting=typeof vacationDay==='function' && vacationDay(dateKey(now));
+        deadlines = resting ? {taskEntries:[],habitEntries:[]} : settleTaskSlotDeadlines(now);
         settlementResult = runPendingSettlements({ now });
         settlementResult.changed ||= activated;
         settlementResult.changed ||= unifiedChanged;
@@ -1296,7 +1297,8 @@
 
     function updateStreakForCompletion(today) {
       if (state.lastCompletedDate === today) return;
-      state.streak = state.lastCompletedDate === yesterdayKey() ? state.streak + 1 : 1;
+      const previous = typeof previousStreakDay === "function" ? previousStreakDay(today) : shiftDateKey(today,-1);
+      state.streak = state.lastCompletedDate === previous ? state.streak + 1 : 1;
       state.lastCompletedDate = today;
     }
 

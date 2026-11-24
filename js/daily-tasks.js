@@ -25,7 +25,7 @@
     function pendingDailyTasks() { return dailyTasksForToday().filter(task => !dailyTaskSettled(task)); }
 
     function saveDailyTask({ id = null, name, reward }, { startFocus = false } = {}) {
-      if(typeof vacationDay==='function'&&vacationDay()){showToast('休假日只执行休假习惯');return null;}
+      if(typeof vacationDay==='function'&&vacationDay())return null;
       runAutomaticChecks({ showToast: false });
       if(state.unifiedPriorities) reward=50;
       name = String(name || "").trim();

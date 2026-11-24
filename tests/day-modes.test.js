@@ -25,28 +25,28 @@ function runtime(time = '2026-10-18T10:00:00') {
 }
 
 
-test('Default normal, vacation advance booking, ranges, cancellation and active-date lock',()=>{
+test('Sprint default, reversible same-day vacation and old reservations',()=>{
  const {run,at}=runtime();
- assert.equal(run('dayMode()'),'normal');assert.equal(run('state.dayModes'),undefined);
- assert.throws(()=>run("saveDayModes(dateKey(),dateKey(),'vacation')"));
- run("saveDayModes('2026-10-19','2026-10-21','vacation');saveDayModes('2026-10-21','2026-10-21','normal');state=loadState()");
- assert.equal(run("dayMode('2026-10-19')"),'vacation');assert.equal(run("dayMode('2026-10-20')"),'vacation');assert.equal(run("dayMode('2026-10-21')"),'normal');
- at('2026-10-19T10:00:00');
+ assert.equal(run('dayMode()'),'sprint');assert.equal(run("dayMode('2026-10-17')"),'normal');
+ run("saveDayModes(dateKey(),dateKey(),'vacation');state=loadState()");
+ assert.equal(run('dayMode()'),'vacation');assert.equal(run("dayMode('2026-10-19')"),'sprint');
+ at('2026-10-18T11:00:00');
+ run("saveDayModes(dateKey(),dateKey(),'sprint');state=loadState()");
+ assert.equal(run('dayMode()'),'sprint');assert.equal(run('state.coins'),1000);
  assert.throws(()=>run("saveDayModes(dateKey(),dateKey(),'normal')"));
- assert.throws(()=>run("saveDayModes(dateKey(),dateKey(),'sprint')"));
- assert.equal(run('state.coins'),1000);
 });
-test('Vacation obligations isolate habits, exempt priorities, retain past settlements and resume normal scope',()=>{
+test('Vacation exempts habits and priorities and pauses the streak across days',()=>{
  const {run,at}=runtime();
- run("state.habits=[{id:'n',name:'正常习惯',coins:10,createdDate:dateKey()},{id:'v',name:'休假习惯',coins:5,createdDate:dateKey(),modeScope:'vacation'}];completeHabit('n');saveDayModes('2026-10-19','2026-10-19','vacation');state.dailyTasks.push(unifiedPriorityTask('预先安排','2026-10-19'));saveState()");
- at('2026-10-19T10:00:00');run('runAutomaticChecks();state=loadState();runAutomaticChecks()');
- assert.equal(run('habitsDueToday().map(h=>h.id).join()'),'v');assert.equal(run('state.coins'),1010);
- run("completeHabit('n');completeHabit('v');completeHabit('v')");assert.equal(run('state.coins'),1015);
+ run("state.habits=[{id:'n',name:'正常',coins:10,createdDate:dateKey()},{id:'v',name:'旧休假习惯',coins:5,createdDate:dateKey(),modeScope:'vacation'}];completeHabit('n');saveDayModes('2026-10-19','2026-10-19','vacation');state.dailyTasks.push(unifiedPriorityTask('预先安排','2026-10-19'));saveState()");
+ at('2026-10-19T10:00:00');
+ run("runAutomaticChecks();state=loadState();completeHabit('n');completeHabit('v');saveHabit({name:'不创建',coins:1})");
+ assert.equal(run('habitsDueToday().length'),0);assert.equal(run('state.coins'),1010);
+ assert.equal(run('currentStreak()'),1);assert.equal(run('state.habits.length'),2);
  at('2026-10-20T10:00:00');run('runAutomaticChecks();state=loadState();runAutomaticChecks()');
- assert.equal(run('visibleHabitsToday().map(h=>h.id).join()'),'n');assert.equal(run('state.coins'),1015);
- assert.equal(run('state.dailyTasks[0].status'),'pending');
- at('2026-10-21T10:00:00');run('runAutomaticChecks();runAutomaticChecks()');assert.equal(run('state.coins'),915);
- assert.equal(run("state.history.filter(e=>e.type==='habit_failed' && e.date==='2026-10-19').length"),0);
+ assert.equal(run('visibleHabitsToday().map(h=>h.id).join()'),'n');
+ assert.equal(run('state.coins'),1010);assert.equal(run('state.dailyTasks[0].status'),'pending');
+ assert.equal(run('currentStreak()'),1);run("completeHabit('n')");assert.equal(run('currentStreak()'),2);
+ assert.equal(run('state.coins'),1020);assert.equal(run("state.history.filter(e=>e.date==='2026-10-19').length"),0);
 });
 test('Sprint timeout / Undo / scanner / complete reuses one canonical task and one reward',()=>{
  const {run,at}=runtime();
@@ -57,7 +57,7 @@ test('Sprint timeout / Undo / scanner / complete reuses one canonical task and o
  run('undoLastAction();runAutomaticChecks();state=loadState();runAutomaticChecks()');assert.equal(run('state.coins'),1050);
  run('completeDailyTask(id);completeDailyTask(id)');assert.equal(run('state.coins'),1050);
  assert.equal(run('unifiedCompletedRecords(dateKey()).length'),1);
- run("saveDayModes(dateKey(),dateKey(),'normal')");assert.equal(run('dayMode()'),'normal');
+ run("saveDayModes(dateKey(),dateKey(),'vacation')");assert.equal(run('dayMode()'),'vacation');
  assert.equal(run("state.history[0].dayMode"),'sprint');
 });
 test('Manual sprint reversal still reactivates a changed deadline and permits deletion',()=>{
@@ -67,33 +67,48 @@ test('Manual sprint reversal still reactivates a changed deadline and permits de
  assert.equal(run('state.coins'),1000);
  at('2026-10-18T11:30:00');run('failSprintTask(id)');assert.equal(run('state.coins'),800);
  run('undoLastAction();deleteDailyTask(id)');assert.equal(run('state.coins'),1000);
- run("saveDayModes(dateKey(),dateKey(),'normal')");assert.equal(run('dayMode()'),'normal');
+ run("saveDayModes(dateKey(),dateKey(),'vacation')");assert.equal(run('dayMode()'),'vacation');
 });
-test('Vacation missed obligations settle once offline; backups retain schedule, scopes and sprint fields',()=>{
+test('Vacation missed obligations never settle offline; backups retain schedule, scopes and sprint fields',()=>{
  const {run,at}=runtime();
  run("state.habits=[{id:'n',name:'正常',coins:5,createdDate:dateKey()},{id:'v',name:'休假',coins:10,createdDate:dateKey(),modeScope:'vacation'}];completeHabit('n');saveDayModes('2026-10-19','2026-10-20','vacation');const backup=createLifeOSBackup();restoreLifeOSBackup(backup)");
  at('2026-10-21T10:00:00');run('runAutomaticChecks();state=loadState();runAutomaticChecks()');
- assert.equal(run('state.coins'),805);assert.equal(run("state.history.filter(e=>e.type==='habit_failed'&&e.habitId==='v').length"),2);
+ assert.equal(run('state.coins'),1005);assert.equal(run("state.history.filter(e=>e.type==='habit_failed'&&e.habitId==='v').length"),0);assert.equal(run("state.habits.find(h=>h.id==='v').modeScope"),'vacation');
  run("const backup2=createLifeOSBackup();restoreLifeOSBackup(backup2)");assert.equal(run("dayMode('2026-10-20')"),'vacation');
 });
 test('Observed vacation dates cannot be cancelled after local time moves backward',()=>{
  const {run,at}=runtime();run("saveDayModes('2026-10-19','2026-10-20','vacation')");
  at('2026-10-20T10:00:00');run('runAutomaticChecks();state=loadState()');
- at('2026-10-19T10:00:00');assert.throws(()=>run("saveDayModes('2026-10-20','2026-10-20','normal')"));
+ at('2026-10-19T10:00:00');assert.throws(()=>run("saveDayModes('2026-10-20','2026-10-20','sprint')"));
  assert.equal(run("dayMode('2026-10-20')"),'vacation');
 });
-test('Vacation habit CRUD/order preserve normal definitions; normal and sprint share completions',()=>{
+test('Same-day return preserves completed work and exempts only deadlines that passed on vacation',()=>{
  const {run,at}=runtime();
- run("state.habits=[{id:'n',name:'普通',coins:5,createdDate:dateKey()}];completeHabit('n');saveDayModes(dateKey(),dateKey(),'sprint');completeHabit('n');saveDayModes(dateKey(),dateKey(),'normal');saveDayModes('2026-10-19','2026-10-19','vacation')");
- assert.equal(run('state.coins'),1005);
- at('2026-10-19T10:00:00');run("runAutomaticChecks();editingId=null;saveHabit({name:'休假 A',coins:10});const a=state.habits.at(-1).id;saveHabit({name:'休假 B',coins:5});const b=state.habits.at(-1).id;reorderHabit(b,a);editingId=a;saveHabit({name:'休假 A 编辑',coins:20})");
- assert.equal(run("state.habits.find(h=>h.id==='n').name"),'普通');
- assert.equal(run("visibleHabitsToday().map(h=>h.name).join()"),'休假 B,休假 A 编辑');
- run('deleteHabit(b);saveState();state=loadState()');
- assert.equal(run('visibleHabitsToday().length'),1);
- at('2026-10-20T10:00:00');run("runAutomaticChecks();editingId=a;saveHabit({name:'不应修改',coins:99})");
- assert.equal(run('state.habits.find(h=>h.id===a).coins'),20);
- assert.equal(run("visibleHabitsToday().map(h=>h.id).join()"),'n');
+ run("saveSprintRange(10,14);const done=saveSprintHour(dateKey(),10,'完成'),rest=saveSprintHour(dateKey(),11,'休假期间'),after=saveSprintHour(dateKey(),12,'恢复之后');completeDailyTask(done);saveDayModes(dateKey(),dateKey(),'vacation')");
+ at('2026-10-18T12:30:00');
+ run("runAutomaticChecks();state=loadState();completeDailyTask(rest);failSprintTask(after)");
+ assert.equal(run('state.coins'),1050);assert.equal(run('state.history.length'),1);
+ run("saveDayModes(dateKey(),dateKey(),'sprint');runAutomaticChecks();saveSprintHour(dateKey(),11,'恢复后仍可编辑');completeDailyTask(rest);completeDailyTask(rest)");
+ assert.equal(run('state.coins'),1100);assert.equal(run('state.dailyTasks[1].status'),'completed');
+ at('2026-10-18T13:00:00');run('runAutomaticChecks();runAutomaticChecks();state=loadState()');
+ assert.equal(run('state.coins'),900);assert.equal(run('state.dailyTasks[2].status'),'failed');
+});
+test('Legacy ordinary-mode upgrade preserves existing history, old backup and overdue tasks without new settlement',()=>{
+ const {run}=runtime();
+ run(`state.dayModes={version:1,byDate:{[dateKey()]:{mode:'normal',createdAt:new Date().toISOString(),updatedAt:new Date().toISOString()}},log:[]};
+ state.dailyTasks.push(unifiedPriorityTask('旧时间线',dateKey(),'old',{sprintWindow:sprintWindowForDay(dateKey(),'08:00','09:00')}));
+ recordCoinEvent({type:'task_completed',amount:10,date:yesterdayKey(),history:{dayMode:'normal',taskId:'past'}});
+ const old=createLifeOSBackup();restoreLifeOSBackup(old);const before=JSON.stringify(state.history);
+ runAutomaticChecks();state=loadState();runAutomaticChecks();`);
+ assert.equal(run('dayMode()'),'sprint');assert.equal(run('dayMode(yesterdayKey())'),'normal');
+ assert.equal(run('JSON.stringify(state.history)'),run('before'));assert.equal(run('state.coins'),1010);
+ assert.equal(run('state.dailyTasks[0].status'),'pending');assert.equal(run('state.dayModes.log.length'),1);
+});
+test('A real completion before switching to vacation still counts towards the next sprint streak',()=>{
+ const {run,at}=runtime();
+ run("state.habits=[{id:'n',name:'习惯',coins:5,createdDate:dateKey()}];completeHabit('n');saveDayModes(dateKey(),dateKey(),'vacation')");
+ at('2026-10-19T11:00:00');run("state=loadState();runAutomaticChecks();completeHabit('n')");
+ assert.equal(run('currentStreak()'),2);assert.equal(run('state.coins'),1010);
 });
 test('Previous-day sprint correction grants the reward on its original date exactly once',()=>{
  const {run,at}=runtime();run("saveDayModes(dateKey(),dateKey(),'sprint');const id=saveSprintTask({name:'昨日',start:'10:00',end:'11:00'})");
@@ -187,7 +202,7 @@ test('Hourly completion, Undo and timeout share stable settlement; settled slots
  assert.equal(run('state.coins'),850);assert.equal(run("state.history.filter(h=>h.type==='task_failed').length"),1);
  run('undoLastAction();state=loadState();runAutomaticChecks()');assert.equal(run('state.coins'),1100);
  run('completeDailyTask(sprintHourTask(dateKey(),11).id)');assert.equal(run('state.coins'),1100);
- run("saveDayModes(dateKey(),dateKey(),'normal');saveDayModes(dateKey(),dateKey(),'sprint')");assert.equal(run('sprintHourTask(dateKey(),11).status'),'completed');
+ run("saveDayModes(dateKey(),dateKey(),'vacation');saveDayModes(dateKey(),dateKey(),'sprint')");assert.equal(run('sprintHourTask(dateKey(),11).status'),'completed');
  at('2026-10-19T12:00:00');run('runAutomaticChecks();state=loadState();runAutomaticChecks()');assert.equal(run('state.coins'),1100);assert.equal(run('state.dayModes.sprintRanges[dateKey()]'),undefined);
 });
 test('Empty hours never settle; year-boundary deadlines retain one historical penalty',()=>{

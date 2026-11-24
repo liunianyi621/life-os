@@ -1,34 +1,63 @@
 const DAY_MODE_NAMES={normal:'普通模式',vacation:'休假模式',sprint:'冲刺模式'};
 function localDayValid(day){return typeof day==='string' && /^\d{4}-\d{2}-\d{2}$/.test(day) && dateKey(dateFromKey(day))===day;}
-function dayMode(day=dateKey()){return state.dayModes?.byDate?.[day]?.mode||'normal';}
+function dayMode(day=dateKey()){
+  const saved=state.dayModes?.byDate?.[day]?.mode;
+  return day>=(state.dayModes?.sprintDefaultSince||dateKey()) && (!saved||saved==='normal')?'sprint':saved||'normal';
+}
 function vacationDay(day=dateKey()){return dayMode(day)==='vacation';}
-function habitAppliesToDay(habit,day){return (habit.modeScope==='vacation')===vacationDay(day);}
+function habitAppliesToDay(habit,day){return !vacationDay(day) && habit.modeScope!=='vacation';}
+function previousStreakDay(day){
+  do{day=shiftDateKey(day,-1);}while(day!==state.lastCompletedDate && vacationDay(day));
+  return day;
+}
+function deadlineExemptByDayMode(day,deadline){
+  if(vacationDay(day))return true;
+  // After resuming, a deadline that passed while resting must stay exempt.
+  const transitions=(state.dayModes?.log||[]).filter(entry=>entry.date===day && entry.live===true);
+  const deadlineTime=Date.parse(deadline);
+  if(!transitions.length || !Number.isFinite(deadlineTime))return false;
+  const mode=transitions.findLast(entry=>Date.parse(entry.at)<=deadlineTime)?.to||transitions[0].from;
+  return mode==='vacation'||mode==='normal';
+}
 function modeDataValid(data){return data && typeof data==='object' && data.version===1 && data.byDate && typeof data.byDate==='object' && !Array.isArray(data.byDate) && Array.isArray(data.log)
   && (data.sprintRanges===undefined || (data.sprintRanges && typeof data.sprintRanges==='object' && !Array.isArray(data.sprintRanges) && Object.entries(data.sprintRanges).every(([day,r])=>localDayValid(day)&&sprintRangeValid(r))))
   && (data.lockedThrough===undefined||localDayValid(data.lockedThrough))
-  && data.log.every(r=>r && typeof r.id==='string' && localDayValid(r.date) && Object.hasOwn(DAY_MODE_NAMES,r.from) && Object.hasOwn(DAY_MODE_NAMES,r.to) && Number.isFinite(Date.parse(r.at)))
+  && (data.sprintDefaultSince===undefined||localDayValid(data.sprintDefaultSince))
+  && data.log.every(r=>r && typeof r.id==='string' && localDayValid(r.date) && Object.hasOwn(DAY_MODE_NAMES,r.from) && Object.hasOwn(DAY_MODE_NAMES,r.to) && Number.isFinite(Date.parse(r.at)) && (r.live===undefined||r.live===true))
   && Object.entries(data.byDate).every(([day,r])=>localDayValid(day) && r && Object.hasOwn(DAY_MODE_NAMES,r.mode)
     && Number.isFinite(Date.parse(r.createdAt)) && Number.isFinite(Date.parse(r.updatedAt)));}
 function saveDayModes(from,to,mode,{now=new Date()}={}){
-  runAutomaticChecks({now,showToast:false});
   const today=dateKey(now);
-  if(!localDayValid(from)||!localDayValid(to)||from>to||!Object.hasOwn(DAY_MODE_NAMES,mode))throw Error('请检查日期与模式');
-  if(from<today || (mode==='vacation' && from<=today))throw Error('休假只能提前预约，从明天起生效');
+  if(!localDayValid(from)||!localDayValid(to)||from>to||!['vacation','sprint'].includes(mode))throw Error('请检查日期与模式');
+  if(from<today || (from===today && to!==today))throw Error('只能切换今天的模式');
   if(from>today && state.dayModes?.lockedThrough>=from)throw Error('该日期已经生效，不能修改');
-  if(from===today && (vacationDay(today)||to!==today||mode==='vacation'))throw Error('当天休假已锁定，不能更改');
-  if(from===today && dayMode(today)==='sprint' && mode==='normal' && (state.dailyTasks||[]).some(t=>t.localDateKey===today && t.sprintWindow && !dailyTaskSettled(t)))throw Error('请先完成、失败或删除未结算的冲刺任务');
   const days=[];for(let day=from;day<=to;day=shiftDateKey(day,1)){days.push(day);if(days.length>3660)throw Error('一次预约最多十年，请缩短日期范围');}
   const before=JSON.stringify(state),stamp=now.toISOString();
-  state.dayModes ||= {version:1,byDate:{},log:[],lockedThrough:today};
-  for(const day of days){const previous=state.dayModes.byDate[day];state.dayModes.byDate[day]={mode,createdAt:previous?.createdAt||stamp,updatedAt:stamp};
-    state.dayModes.log.push({id:createId('mode'),date:day,from:previous?.mode||'normal',to:mode,at:stamp});}
+  observeDayMode(now);
+  for(const day of days){
+    const previous=state.dayModes.byDate[day],previousMode=dayMode(day);
+    if(previousMode===mode)continue;
+    state.dayModes.byDate[day]={mode,createdAt:previous?.createdAt||stamp,updatedAt:stamp};
+    state.dayModes.log.push({id:createId('mode'),date:day,from:previousMode,to:mode,at:stamp,...(day===today?{live:true}:{})});
+  }
   if(!saveTaskAction(before))throw Error('模式未能保存，请重试');
   return true;
 }
 function observeDayMode(now=new Date()){
-  if(!state.dayModes)return false;
   const day=dateKey(now);
-  if(state.dayModes.lockedThrough && state.dayModes.lockedThrough>=day)return false;
+  state.dayModes ||= {version:1,byDate:{},log:[]};
+  let changed=false;
+  if(!state.dayModes.sprintDefaultSince){
+    const previous=state.dayModes.byDate[day];
+    const stamp=now.toISOString();
+    state.dayModes.sprintDefaultSince=day;
+    if(!previous || previous.mode==='normal'){
+      state.dayModes.byDate[day]={mode:'sprint',createdAt:previous?.createdAt||stamp,updatedAt:stamp};
+      state.dayModes.log.push({id:createId('mode'),date:day,from:'normal',to:'sprint',at:stamp,live:true});
+    }
+    changed=true;
+  }
+  if(state.dayModes.lockedThrough && state.dayModes.lockedThrough>=day)return changed;
   state.dayModes.lockedThrough=day;return true;
 }
 function validSprintWindow(task){const w=task.sprintWindow;return w && Number.isFinite(Date.parse(w.startsAt)) && Number.isFinite(Date.parse(w.endsAt))
@@ -72,7 +101,8 @@ function saveSprintHour(day,hour,name){
   if(task?.name===title||(!task&&!title))return task?.id||null;
   const window=sprintHourWindow(day,hour);
   if(!window)throw Error('该小时因本地时区调整不可用，请选择其他时段');
-  if(Date.parse(window.endsAt)<=Date.now()&&task?.reversedSprintDeadline!==window.endsAt)throw Error('该时段已结束，不能新增任务');
+  if(Date.parse(window.endsAt)<=Date.now()&&task?.reversedSprintDeadline!==window.endsAt
+    && !(task && deadlineExemptByDayMode(day,window.endsAt)))throw Error('该时段已结束，不能新增任务');
   const before=JSON.stringify(state),stamp=new Date().toISOString();
   if(!title){task.status='deleted';task.deletedAt=stamp;task.updatedAt=stamp;}
   else if(task){task.name=title;task.updatedAt=stamp;}

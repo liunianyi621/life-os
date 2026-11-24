@@ -1274,7 +1274,8 @@
     function currentStreak() {
       if (!state.lastCompletedDate) return 0;
       const today = dateKey();
-      if (state.lastCompletedDate === today || state.lastCompletedDate === yesterdayKey()) {
+      const previous = typeof previousStreakDay === "function" ? previousStreakDay(today) : yesterdayKey();
+      if (state.lastCompletedDate === today || state.lastCompletedDate === previous) {
         return state.streak;
       }
       return 0;

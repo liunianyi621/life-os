@@ -5,7 +5,7 @@ function runtime(){
  for(const n of ['workbench','storage','backup','tasks','habits','economy','daily-tasks','focus','settlement','memos','priority-plan','unified-priorities','day-modes'])vm.runInContext(fs.readFileSync(path.join(__dirname,'../js/'+n+'.js'),'utf8'),context);
  const run=s=>vm.runInContext(s,context);
  run(`state=cloneEmptyState();state.coins=1000;state.rewards=defaultFundRewards();render=()=>{};scheduleRender=()=>{};showToast=()=>{};closeSheet=()=>{};hideToast=()=>{};updatePrimaryReadouts=()=>{};showUndoToast=d=>pendingUndo=d;els={dayDetailBackdrop:{classList:{contains:()=>true}}};runAutomaticChecks({initializeDailyHabits:true,showToast:false});`);
- run("const defaultProject=saveWorkbenchProject({name:'测试项目'});function task(data){return saveWorkbenchTask({projectId:data.id?wbTask(data.id).projectId:defaultProject,...data})}");
+ run("saveSprintRange(10,20);const defaultProject=saveWorkbenchProject({name:'测试项目'});function task(data){return saveWorkbenchTask({projectId:data.id?wbTask(data.id).projectId:defaultProject,...data})}");
  return {run,at:t=>clock.time=t};
 }
 test('Projects CRUD, archive and deletion preserve tasks; task states, filters, movement and stable sorting',()=>{
@@ -19,10 +19,10 @@ test('Projects CRUD, archive and deletion preserve tasks; task states, filters, 
  run('undoLastAction();state=loadState()');assert.equal(run('wbEffectiveStatus(wbTask(a))'),'todo');run('deleteWorkbenchTask(a)');assert.equal(run('wbTask(a)'),undefined);
 });
 test('Today links use one identity, both completion entries share reward and Undo, cancellation retains original',()=>{
- const {run}=runtime();run("const a=task({name:'联动'});const e=addWorkbenchToday(a)");
- assert.throws(()=>run('addWorkbenchToday(a)'));run('completeDailyTask(e);completeWorkbenchTask(a)');assert.equal(run('state.coins'),1050);assert.equal(run('wbEffectiveStatus(wbTask(a))'),'completed');
+ const {run}=runtime();run("const a=task({name:'联动'});const e=addWorkbenchToday(a,{hour:10})");
+ assert.throws(()=>run('addWorkbenchToday(a,{hour:10})'));run('completeDailyTask(e);completeWorkbenchTask(a)');assert.equal(run('state.coins'),1050);assert.equal(run('wbEffectiveStatus(wbTask(a))'),'completed');
  run('undoLastAction();completeWorkbenchTask(a);completeDailyTask(e)');assert.equal(run('state.coins'),1050);run('undoLastAction();cancelWorkbenchToday(a)');assert.equal(run('state.coins'),1000);assert.ok(run('wbTask(a)'));
- run('const e2=addWorkbenchToday(a)');assert.equal(run('e2'),run('e'));assert.equal(run('state.dailyTasks.length'),1);
+ run('const e2=addWorkbenchToday(a,{hour:10})');assert.equal(run('e2'),run('e'));assert.equal(run('state.dailyTasks.length'),1);
  run('deleteWorkbenchTask(a)');assert.equal(run('state.dailyTasks[0].status'),'deleted');assert.equal(run('state.coins'),1000);
 });
 test('Sprint conflict never overwrites, deadline remains idempotent, Undo permits completion, vacation rejects',()=>{
@@ -30,18 +30,18 @@ test('Sprint conflict never overwrites, deadline remains idempotent, Undo permit
  assert.throws(()=>run('addWorkbenchToday(b,{hour:10})'));assert.equal(run('state.dailyTasks.length'),1);
  at('2026-11-17T11:00:00');run('runAutomaticChecks();state=loadState();runAutomaticChecks()');assert.equal(run('state.coins'),800);
  run('undoLastAction();runAutomaticChecks();completeWorkbenchTask(a);completeWorkbenchTask(a)');assert.equal(run('state.coins'),1050);
- run("saveDayModes('2026-11-18','2026-11-18','vacation')");at('2026-11-18T10:00:00');run('runAutomaticChecks()');assert.throws(()=>run('addWorkbenchToday(b)'));
+ run("saveDayModes('2026-11-18','2026-11-18','vacation')");at('2026-11-18T10:00:00');run('runAutomaticChecks()');assert.throws(()=>run('addWorkbenchToday(b,{hour:10})'));
 });
 test('Past failure preserved offline, no duplicate settlement, next-day execution is a new dated reference',()=>{
- const {run,at}=runtime();run("const a=task({name:'跨日'});addWorkbenchToday(a)");at('2026-11-20T10:00:00');run('runAutomaticChecks();state=loadState();runAutomaticChecks()');assert.equal(run('state.coins'),800);
- run('addWorkbenchToday(a);completeWorkbenchTask(a)');assert.equal(run('state.coins'),850);assert.equal(run('wbTask(a).executionIds.length'),2);
+ const {run,at}=runtime();run("const a=task({name:'跨日'});addWorkbenchToday(a,{hour:10})");at('2026-11-20T10:00:00');run('runAutomaticChecks();state=loadState();runAutomaticChecks()');assert.equal(run('state.coins'),800);
+ run('saveSprintRange(10,20);addWorkbenchToday(a,{hour:10});completeWorkbenchTask(a)');assert.equal(run('state.coins'),850);assert.equal(run('wbTask(a).executionIds.length'),2);
 });
 test('Restoring completed board task preserves settlement and cannot duplicate today reward',()=>{
- const {run}=runtime();run("const a=task({name:'恢复'});addWorkbenchToday(a);completeWorkbenchTask(a);task({id:a,name:'恢复',status:'todo'});completeWorkbenchTask(a)");
- assert.equal(run('state.coins'),1050);assert.equal(run('state.history.length'),1);assert.throws(()=>run('addWorkbenchToday(a)'));
+ const {run}=runtime();run("const a=task({name:'恢复'});addWorkbenchToday(a,{hour:10});completeWorkbenchTask(a);task({id:a,name:'恢复',status:'todo'});completeWorkbenchTask(a)");
+ assert.equal(run('state.coins'),1050);assert.equal(run('state.history.length'),1);assert.throws(()=>run('addWorkbenchToday(a,{hour:10})'));
 });
 test('Backup, repeated load and optional old schema preserve all legacy records without migration',()=>{
- const {run}=runtime();run(`state.dailyReviews={'2026-11-01':{best:'旧好事',mistake:'旧改进',priority:'旧明日重点',dailyScore:8}};state.calendarEvents=[{id:'calendar',title:'保留',startDate:'2026-11-01',endDate:'2026-11-01'}];state.longTermGoals=[];const legacy=JSON.stringify([state.coins,state.history,state.habits,state.dailyReviews,state.rewards,state.achievements,state.calendarEvents]);const old=createLifeOSBackup();const p=saveWorkbenchProject({name:'保存'});const a=task({name:'任务',projectId:p});addWorkbenchToday(a);const backup=createLifeOSBackup();restoreLifeOSBackup(backup);state=loadState();state=loadState();`);
+ const {run}=runtime();run(`state.dailyReviews={'2026-11-01':{best:'旧好事',mistake:'旧改进',priority:'旧明日重点',dailyScore:8}};state.calendarEvents=[{id:'calendar',title:'保留',startDate:'2026-11-01',endDate:'2026-11-01'}];state.longTermGoals=[];const legacy=JSON.stringify([state.coins,state.history,state.habits,state.dailyReviews,state.rewards,state.achievements,state.calendarEvents]);const old=createLifeOSBackup();const p=saveWorkbenchProject({name:'保存'});const a=task({name:'任务',projectId:p});addWorkbenchToday(a,{hour:10});const backup=createLifeOSBackup();restoreLifeOSBackup(backup);state=loadState();state=loadState();`);
  assert.equal(run('state.workbench.tasks.length'),1);assert.equal(run('state.dailyTasks.length'),1);
  assert.equal(run('JSON.stringify([state.coins,state.history,state.habits,state.dailyReviews,state.rewards,state.achievements])'),run('JSON.stringify(JSON.parse(legacy).slice(0,6))'));
  assert.equal(run('state.calendarEvents[0].title'),'保留');assert.equal(run('state.calendarEvents[0].id'),'calendar');
@@ -62,8 +62,8 @@ test('Write failure, malformed and orphan links cannot replace valid local state
  run('const invalid=JSON.parse(before);invalid.workbench.version=99;localStorage.setItem(STORAGE_KEY,JSON.stringify(invalid));state=loadState()');assert.equal(run('storageReadBlocked'),true);assert.throws(()=>run('saveState()'));
 });
 test('Edits made in Today retain the linked name after canceling and scheduling again',()=>{
- const {run,at}=runtime();run("const a=task({name:'原始'});const e=addWorkbenchToday(a)");at('2026-11-17T10:01:00');
- run("saveDailyTask({id:e,name:'今天修改的名称',reward:50});cancelWorkbenchToday(a);addWorkbenchToday(a)");
+ const {run,at}=runtime();run("const a=task({name:'原始'});const e=addWorkbenchToday(a,{hour:10})");at('2026-11-17T10:01:00');
+ run("saveDailyTask({id:e,name:'今天修改的名称',reward:50});cancelWorkbenchToday(a);addWorkbenchToday(a,{hour:10})");
  assert.equal(run('wbTaskName(wbTask(a))'),'今天修改的名称');assert.equal(run('state.dailyTasks.length'),1);
 });
 test('Custom groups are project-owned, stable across rename/reload and independently ordered',()=>{
@@ -86,5 +86,5 @@ test('Outline notes, sibling orders and confirmed hierarchy removal preserve led
  const {run}=runtime();run("const p=saveOutlineProject({name:'大纲'});const a=saveWorkbenchGroup(p,{name:'A'}),b=saveWorkbenchGroup(p,{name:'B'});const t=saveWorkbenchTask({name:'行动',projectId:p,groupId:a});const n=saveWorkbenchNote({projectId:p,groupId:a,text:'第一行\\nhttps://example.com'});const second=saveWorkbenchNote({projectId:p,groupId:a,text:'第二条'});reorderWorkbenchOutline('content',second,t,p,a);reorderWorkbenchOutline('group',b,a,p);const backup=createLifeOSBackup();restoreLifeOSBackup(backup);state=loadState()");
  assert.equal(run('wbProjectGroups(p)[0].id'),run('b'));assert.equal(run('wbOutlineContents(p,a)[0].item.id'),run('second'));assert.equal(run('state.workbench.notes[0].text'),'第一行\nhttps://example.com');assert.equal(run('state.coins'),1000);assert.equal(run('state.history.length'),0);
  assert.throws(()=>run('reorderWorkbenchOutline("content",n,t,p,b)'));
- run('const execution=addWorkbenchToday(t);deleteWorkbenchOutline("project",p)');assert.equal(run('state.dailyTasks[0].status'),'deleted');assert.equal(run('state.workbench.notes[0].status'),'deleted');assert.equal(run('state.workbench.projects.find(x=>x.id===p).status'),'deleted');assert.equal(run('state.coins'),1000);
+ run('const execution=addWorkbenchToday(t,{hour:10});deleteWorkbenchOutline("project",p)');assert.equal(run('state.dailyTasks[0].status'),'deleted');assert.equal(run('state.workbench.notes[0].status'),'deleted');assert.equal(run('state.workbench.projects.find(x=>x.id===p).status'),'deleted');assert.equal(run('state.coins'),1000);
 });

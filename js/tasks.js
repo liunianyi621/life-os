@@ -260,9 +260,9 @@
     }
 
     function taskAutomaticFailureEnabled(task) {
-      if(typeof vacationDay==='function'&&vacationDay(taskSettlementDay(task)))return false;
       if (typeof dailyHabitSystemEnabled === "function" && dailyHabitSystemEnabled()) return false;
       const deadline = taskSlotDeadline(task) || settlementDayEnd(taskSettlementDay(task));
+      if(typeof deadlineExemptByDayMode==='function'&&deadlineExemptByDayMode(taskSettlementDay(task),deadline.toISOString()))return false;
       return !taskDeadlineFailureReversed(task) && currentSettings().settlement.autoFailTimedTasks
         && settingsAt(deadline).settlement.autoFailTimedTasks;
     }

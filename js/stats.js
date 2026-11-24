@@ -1,7 +1,6 @@
     let selectedDailyScoreTrendKey = null;
 
     function renderStatsVisuals() {
-      renderProcrastination();
       renderHeatmap(buildMonthlyHeatRows(currentHeatmapMonth));
       renderAchievements();
       renderDailyScoreTrend(buildDailyScoreTrend(currentStatsRange));
@@ -351,22 +350,21 @@
 
     function renderAchievements() {
       if (!els.achievementsList) return;
+      const funds = document.getElementById("fundSummary");
+      if (funds) funds.innerHTML = state.rewards.map(fund => {
+        const percent = fundProgressPercent(fund);
+        return `<div class="stats-fund-row">
+          <div><span>${escapeHtml(fund.name)}</span><span>${percent}%</span></div>
+          <progress value="${percent}" max="100" aria-label="${escapeAttr(fund.name)}"></progress>
+        </div>`;
+      }).join("");
       const achievements = (Array.isArray(state.achievements) ? state.achievements : [])
         .slice()
         .sort((left, right) => String(right.completedAt).localeCompare(String(left.completedAt)));
-      if (!achievements.length) {
-        els.achievementsList.innerHTML = `
-          <div class="achievement-empty">
-            <strong>还没有成就</strong>
-            <p>完成人生主线基金后会记录在这里。</p>
-          </div>
-        `;
-        return;
-      }
-      els.achievementsList.innerHTML = achievements.map(achievement => `
+      els.achievementsList.innerHTML = `<h3>已达成成就 <span>${achievements.length}</span></h3>` + achievements.map(achievement => `
         <article class="achievement-item">
+          <strong>${escapeHtml(achievement.name)}</strong>
           <span>${escapeHtml(achievementDateLabel(achievement))}</span>
-          <strong>完成：${escapeHtml(achievement.name)}</strong>
           <small>${formatFundCoins(achievement.totalCoins)} 金币</small>
         </article>
       `).join("");

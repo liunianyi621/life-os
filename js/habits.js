@@ -34,6 +34,7 @@
     }
 
     function saveHabit(habitData) {
+      if(typeof vacationDay==='function' && vacationDay())return;
       if(editingId && typeof habitAppliesToDay==='function' && !state.habits.some(h=>h.id===editingId&&habitAppliesToDay(h,dateKey()))){showToast('模式已变化，请重新打开习惯');return;}
       const coins = Number(habitData.coins);
       if (!Number.isFinite(coins) || coins < 0 || coins * 10 > Number.MAX_SAFE_INTEGER) {
@@ -59,7 +60,7 @@
         showToast("习惯已更新");
       } else {
         state.habits.push({
-          ...(typeof dayMode==='function'?{modeScope:vacationDay()?'vacation':'normal'}:{}),
+          ...(typeof dayMode==='function'?{modeScope:'normal'}:{}),
           id: createId("habit"),
           ...habitData,
           createdDate: today,

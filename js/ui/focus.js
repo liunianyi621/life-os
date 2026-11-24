@@ -29,7 +29,7 @@
     function renderFocusTask() {
       stopFocusTick();
       const section = document.getElementById("currentFocusTask");
-      if (!section) return;
+      if (!section || section.hidden) return;
       const session = normalizeFocusSession(state.currentFocus);
       const item = session && focusSourceItem(session.sourceType, session.sourceId);
       const visible = Boolean(session && item && session.localDateKey === dateKey()

@@ -14,7 +14,7 @@
   <link rel="apple-touch-icon" href="icon.svg">
   <title>自律系统</title>
   <script src="js/startup.js?v=20260915-stability"></script>
-  <link rel="stylesheet" href="css/qonto-system.css?v=20261119-polish">
+  <link rel="stylesheet" href="css/qonto-system.css?v=20261124-rest">
 </head>
 <body>
   <div class="app q-app">
@@ -33,12 +33,12 @@
           </div>
         </header>
         <div class="today-mode-bar" id="todayModeBar" role="group" aria-label="今天的模式">
-          <button type="button" data-select-day-mode="vacation" aria-pressed="false"><span data-mode-icon="coffee" aria-hidden="true"></span><span class="mode-option-label">休假<small id="tomorrowVacationLabel" hidden>明天已预约</small></span></button>
-          <button type="button" data-select-day-mode="normal" aria-pressed="true"><span data-mode-icon="sun" aria-hidden="true"></span><span>普通</span></button>
-          <button type="button" data-select-day-mode="sprint" aria-pressed="false"><span data-mode-icon="clock" aria-hidden="true"></span><span>冲刺</span></button>
+          <button type="button" data-select-day-mode="vacation" aria-pressed="false"><span data-mode-icon="coffee" aria-hidden="true"></span><span>休假</span></button>
+          <button type="button" data-select-day-mode="sprint" aria-pressed="true"><span data-mode-icon="clock" aria-hidden="true"></span><span>冲刺</span></button>
         </div>
-        <section class="today-section focus-task" id="currentFocusTask" aria-label="当前任务"></section>
-        <section class="today-section" id="sprintSection" hidden><div class="section-heading"><h2>今日时间线</h2><button type="button" class="sprint-range-button" id="sprintRangeButton" data-edit-sprint-range aria-label="设置时间范围"></button></div><div class="daily-habit-list" id="sprintList"></div></section>
+        <p class="vacation-message" hidden>今天好好休息，但也别忘了学语言还有看书</p>
+        <section class="today-section focus-task" id="currentFocusTask" aria-label="当前任务" hidden></section>
+        <section class="today-section" id="sprintSection" hidden><div class="section-heading"><h2>时间线</h2><button type="button" class="sprint-range-button" id="sprintRangeButton" data-edit-sprint-range aria-label="设置时间范围"></button></div><div class="daily-habit-list" id="sprintList"></div></section>
 
         <section class="today-section today-daily-task-section">
           <div class="section-heading q-section-header">
@@ -118,14 +118,16 @@
       <section class="view q-stats-page" data-view="stats">
         <header class="header q-page-header">
           <div>
-            <span class="eyebrow">只看必要信息</span>
             <h1>统计</h1>
           </div>
           <button class="icon-button q-icon-button settings-entry" type="button" data-open-settings aria-label="设置" title="设置" data-icon-button="gearshape"></button>
         </header>
 
-        <section class="goal-fund-entry"><h2>基金与成就</h2><button type="button" data-open-funds><span id="fundSummary"></span><span aria-hidden="true">›</span></button></section>
-        <section class="marker-stat-section"><h2>拖延热力图</h2><div id="procrastinationChart"></div></section>
+        <section class="goal-fund-entry">
+          <h2><button type="button" data-open-funds>基金与成就<span aria-hidden="true">›</span></button></h2>
+          <div id="fundSummary" class="stats-fund-list"></div>
+          <div id="achievementsList" class="stats-achievement-list"></div>
+        </section>
         <div class="stats-grid q-summary-grid">
           <div class="stat-card q-summary-card">
             <span class="stat-label">当前连续</span>
@@ -134,10 +136,6 @@
           <div class="stat-card q-summary-card">
             <span class="stat-label">当前金库</span>
             <strong class="stat-value" id="statCoins">0</strong>
-          </div>
-          <div class="stat-card stat-card-wide achievement-card q-list-section">
-            <span class="stat-label">成就</span>
-            <div class="achievement-list" id="achievementsList"></div>
           </div>
         </div>
 
@@ -345,20 +343,20 @@
   <script src="js/storage-audit.js?v=20261117-workbench"></script>
   <script src="js/storage-profiles.js?v=20261116-fresh-start"></script>
   <script src="js/persistence.js?v=20261116-fresh-start"></script>
-  <script src="js/storage.js?v=20261117-workbench"></script>
+  <script src="js/storage.js?v=20261124-rest"></script>
   <script src="js/backup.js?v=20261117-workbench"></script>
-  <script src="js/tasks.js?v=20261116-modes"></script>
-  <script src="js/habits.js?v=20261116-modes"></script>
-  <script src="js/economy.js?v=20261119-polish"></script>
-  <script src="js/daily-tasks.js?v=20261116-modes"></script>
-  <script src="js/focus.js?v=20261018-daily-tasks"></script>
-  <script src="js/settlement.js?v=20261116-modes"></script>
+  <script src="js/tasks.js?v=20261124-rest"></script>
+  <script src="js/habits.js?v=20261124-rest"></script>
+  <script src="js/economy.js?v=20261124-rest"></script>
+  <script src="js/daily-tasks.js?v=20261124-rest"></script>
+  <script src="js/focus.js?v=20261124-rest"></script>
+  <script src="js/settlement.js?v=20261124-rest"></script>
   <script src="js/priority-plan.js?v=20261116-modes"></script>
   <script src="js/unified-priorities.js?v=20261113-unified"></script>
-  <script src="js/day-modes.js?v=20261117-hourly-sprint"></script>
+  <script src="js/day-modes.js?v=20261124-rest"></script>
   <script src="js/win-streak.js?v=20261112-restore-legacy"></script>
   <script src="js/stats-data.js?v=20260911-score-trend"></script>
-  <script src="js/stats.js?v=20261116-modes"></script>
+  <script src="js/stats.js?v=20261124-rest"></script>
   <script src="js/ui/elements.js?v=20261119-polish"></script>
   <script src="js/ui/feedback.js?v=20261117-outline"></script>
   <script src="js/ui/time-picker.js?v=20260829-hourly-task-timeline-3"></script>
@@ -366,15 +364,15 @@
   <script src="js/ui/sheets.js?v=20261117-workbench"></script>
   <script src="js/memos.js?v=20260913-reminders"></script>
   <script src="js/ui/settings.js?v=20260912-settings"></script>
-  <script src="js/ui/focus.js?v=20261117-hourly-sprint"></script>
+  <script src="js/ui/focus.js?v=20261124-rest"></script>
   <script src="js/ui/daily-tasks.js?v=20261116-modes"></script>
-  <script src="js/procrastination.js?v=20261119-polish"></script>
+  <script src="js/procrastination.js?v=20261124-rest"></script>
   <script src="js/goals.js?v=20261116-goals"></script>
-  <script src="js/ui/goals.js?v=20261116-goals-ui"></script>
-  <script src="js/ui/day-modes.js?v=20261119-polish"></script>
+  <script src="js/ui/goals.js?v=20261124-rest"></script>
+  <script src="js/ui/day-modes.js?v=20261124-rest"></script>
   <script src="js/ui/workbench.js?v=20261117-outline"></script>
   <script src="js/ui/workbench-outline.js?v=20261117-outline"></script>
   <script src="js/ui/today-polish.js?v=20261119-polish"></script>
-  <script src="js/ui.js?v=20261117-workbench"></script>
+  <script src="js/ui.js?v=20261124-rest"></script>
 </body>
 </html>

@@ -819,7 +819,6 @@
       if(typeof LifeOSPersistence!=='undefined' && !LifeOSPersistence.canRender){LifeOSPersistence.paint();return;}
       if(typeof renderDayMode==='function')renderSafely(renderDayMode);
       renderSafely(renderGoals);
-      renderSafely(renderProcrastination);
       renderSafely(scheduleTaskDeadlineCheck);
       renderSafely(updatePrimaryReadouts);
       renderSafely(renderActiveView);
@@ -1768,11 +1767,13 @@
       taskDeadlineTimer = null;
       if (document.visibilityState !== "visible") return;
       if (storageReadBlocked || !dailyHabitSystemEnabled()) return;
-      const deadlines = state.tasks.filter(task => !taskIsSettled(task) && taskAutomaticFailureEnabled(task)).map(taskSlotDeadline).filter(Boolean);
+      const resting = vacationDay();
+      const deadlines = resting ? [] : state.tasks.filter(task => !taskIsSettled(task) && taskAutomaticFailureEnabled(task)).map(taskSlotDeadline).filter(Boolean);
       if(typeof dayMode==='function' && dayMode()==='sprint' && state.dayModes?.sprintRanges?.[dateKey()]){
         const nextHour=new Date();nextHour.setHours(nextHour.getHours()+1,0,0,0);deadlines.push(nextHour);
       }
-      for(const task of state.dailyTasks||[])if(task.sprintWindow&&!dailyTaskSettled(task)&&task.reversedSprintDeadline!==task.sprintWindow.endsAt){deadlines.push(new Date(task.sprintWindow.endsAt));if(Date.parse(task.sprintWindow.startsAt)>Date.now())deadlines.push(new Date(task.sprintWindow.startsAt));}
+      if(!resting)for(const task of state.dailyTasks||[])if(task.sprintWindow&&!dailyTaskSettled(task)&&task.reversedSprintDeadline!==task.sprintWindow.endsAt
+        && !deadlineExemptByDayMode(task.localDateKey,task.sprintWindow.endsAt)){deadlines.push(new Date(task.sprintWindow.endsAt));if(Date.parse(task.sprintWindow.startsAt)>Date.now())deadlines.push(new Date(task.sprintWindow.startsAt));}
       const today = dateKey();
       if (dailyHabitSystemEnabled() || (currentSettings().settlement.autoFailHabitsDaily && state.habits.some(habit =>
         habitActiveOnDate(habit, today) && !habitCompletedOnDate(habit.id, today) && !habitFailedOnDate(habit.id, today)))) {

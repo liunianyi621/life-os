@@ -282,12 +282,13 @@
       if (typeof dailyTaskSettled !== "function" || dailyTaskSettled(task, settledKeys)) return null;
       const day = dateKey(now);
       const sprint=Boolean(task.sprintWindow),deadline=task.sprintWindow?.endsAt;
-      if(!sprint && typeof vacationDay==='function' && vacationDay(task.localDateKey))return null;
+      if(typeof vacationDay==='function' && vacationDay(task.localDateKey))return null;
+      const exemptDeadline=sprint && typeof deadlineExemptByDayMode==='function' && deadlineExemptByDayMode(task.localDateKey,deadline);
       if(outcome==='completed') {
         if(task.localDateKey!==day)return null;
-        if(sprint && Date.parse(deadline)<=now.getTime() && task.reversedSprintDeadline!==deadline)return null;
+        if(sprint && Date.parse(deadline)<=now.getTime() && task.reversedSprintDeadline!==deadline && !exemptDeadline)return null;
       }
-      else if(outcome!=='failed' || (sprint ? !options.manual && (Date.parse(deadline)>now.getTime() || task.reversedSprintDeadline===deadline) : task.localDateKey>=day))return null;
+      else if(outcome!=='failed' || (sprint ? !options.manual && (Date.parse(deadline)>now.getTime() || task.reversedSprintDeadline===deadline || exemptDeadline) : task.localDateKey>=day))return null;
       const entry = recordDailyTaskSettlement(task, outcome, now, options);
       settledKeys.add(dailyTaskSettlementKey(task));
       return entry;
@@ -348,6 +349,10 @@
 
     function runPendingSettlements(options = {}) {
       const now = options.now instanceof Date ? options.now : new Date();
+      if (typeof vacationDay === "function" && vacationDay(dateKey(now))) {
+        const empty = () => ({ count: 0, totalPenalty: 0, entries: [] });
+        return { habitFailures: empty(), taskFailures: empty(), priorityFailures: empty(), changed: false };
+      }
       const activated = ensureFixedRewardRules(now);
       const lastHabitDay = options.lastHabitDay || shiftDateKey(dateKey(now), -1);
       const settledEventKeys = buildSettledEventKeys();
