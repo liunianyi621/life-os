@@ -222,7 +222,6 @@
       statPenalty: document.getElementById("statPenalty"),
       heatmapMonthLabel: document.getElementById("heatmapMonthLabel"),
       heatmapChart: document.getElementById("heatmapChart"),
-      dailyScoreTrendChart: document.getElementById("dailyScoreTrendChart"),
       resetAllBtn: document.getElementById("resetAllBtn"),
       sheetBackdrop: document.getElementById("sheetBackdrop"),
       sheetTitle: document.getElementById("sheetTitle"),

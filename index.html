@@ -14,7 +14,7 @@
   <link rel="apple-touch-icon" href="icon.svg">
   <title>自律系统</title>
   <script src="js/startup.js?v=20260915-stability"></script>
-  <link rel="stylesheet" href="css/qonto-system.css?v=20261124-rest">
+  <link rel="stylesheet" href="css/qonto-system.css?v=20261127-stats">
 </head>
 <body>
   <div class="app q-app">
@@ -131,7 +131,7 @@
         <div class="stats-grid q-summary-grid">
           <div class="stat-card q-summary-card">
             <span class="stat-label">当前连续</span>
-            <strong class="stat-value" id="statStreak">0</strong>
+            <div class="stats-metric-value"><strong class="stat-value" id="statStreak">0</strong><span>天</span></div>
           </div>
           <div class="stat-card q-summary-card">
             <span class="stat-label">当前金库</span>
@@ -155,18 +155,6 @@
             <span><i class="bad"></i>负向</span>
             <span><i class="empty"></i>无记录</span>
           </div>
-        </section>
-
-        <section class="card chart-card q-chart-section" aria-label="每日评分趋势">
-          <div class="chart-title">
-            <h2>每日评分趋势</h2>
-          </div>
-          <div class="segmented trend-range" aria-label="统计范围">
-            <button class="segment-button active" data-stats-range="week" type="button">最近一周</button>
-            <button class="segment-button" data-stats-range="month" type="button">最近一月</button>
-            <button class="segment-button" data-stats-range="year" type="button">最近一年</button>
-          </div>
-          <div class="daily-score-container" id="dailyScoreTrendChart"></div>
         </section>
 
       </section>
@@ -343,7 +331,7 @@
   <script src="js/storage-audit.js?v=20261117-workbench"></script>
   <script src="js/storage-profiles.js?v=20261116-fresh-start"></script>
   <script src="js/persistence.js?v=20261116-fresh-start"></script>
-  <script src="js/storage.js?v=20261124-rest"></script>
+  <script src="js/storage.js?v=20261127-stats"></script>
   <script src="js/backup.js?v=20261117-workbench"></script>
   <script src="js/tasks.js?v=20261124-rest"></script>
   <script src="js/habits.js?v=20261124-rest"></script>
@@ -355,9 +343,9 @@
   <script src="js/unified-priorities.js?v=20261113-unified"></script>
   <script src="js/day-modes.js?v=20261124-rest"></script>
   <script src="js/win-streak.js?v=20261112-restore-legacy"></script>
-  <script src="js/stats-data.js?v=20260911-score-trend"></script>
-  <script src="js/stats.js?v=20261124-rest"></script>
-  <script src="js/ui/elements.js?v=20261119-polish"></script>
+  <script src="js/stats-data.js?v=20261127-stats"></script>
+  <script src="js/stats.js?v=20261127-stats"></script>
+  <script src="js/ui/elements.js?v=20261127-stats"></script>
   <script src="js/ui/feedback.js?v=20261117-outline"></script>
   <script src="js/ui/time-picker.js?v=20260829-hourly-task-timeline-3"></script>
   <script src="js/ui/review-editor.js?v=20261113-unified"></script>
@@ -373,6 +361,6 @@
   <script src="js/ui/workbench.js?v=20261117-outline"></script>
   <script src="js/ui/workbench-outline.js?v=20261117-outline"></script>
   <script src="js/ui/today-polish.js?v=20261119-polish"></script>
-  <script src="js/ui.js?v=20261124-rest"></script>
+  <script src="js/ui.js?v=20261127-stats"></script>
 </body>
 </html>

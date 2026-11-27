@@ -1392,7 +1392,6 @@
       const failPriorityButton = event.target.closest("[data-fail-priority]");
       const scheduleHabitButton = event.target.closest("[data-schedule-habit]");
       const depositFundButton = event.target.closest("[data-deposit-fund]");
-      const statsRangeButton = event.target.closest("[data-stats-range]");
       const heatMonthButton = event.target.closest("[data-heat-month]");
       const dayDetailButton = event.target.closest("[data-day-detail]");
       const deleteDayRecordButton = event.target.closest("[data-delete-day-record]");
@@ -1414,14 +1413,9 @@
       const calendarDeleteButton = event.target.closest("[data-calendar-delete]");
       const calendarTaskButton = event.target.closest("[data-calendar-to-task]");
       const deleteCalendarEventButton = event.target.closest("[data-delete-calendar-event]");
-      const scoreTrendPoint = event.target.closest("[data-score-trend-point]");
 
       if (undoButton) {
         UndoController.performUndo();
-        return;
-      }
-      if (scoreTrendPoint) {
-        selectDailyScoreTrendPoint(scoreTrendPoint);
         return;
       }
       if (deleteDayRecordButton) {
@@ -1620,14 +1614,6 @@
           depositFundButton.closest("[data-reward-card]"),
           depositFundButton
         );
-      }
-      if (statsRangeButton) {
-        currentStatsRange = statsRangeButton.dataset.statsRange;
-        document.querySelectorAll("[data-stats-range]").forEach(button => {
-          button.classList.toggle("active", button === statsRangeButton);
-        });
-        selectedDailyScoreTrendKey = null;
-        renderDailyScoreTrend(buildDailyScoreTrend(currentStatsRange));
       }
       if (heatMonthButton) {
         currentHeatmapMonth = shiftMonthKey(

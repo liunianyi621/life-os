@@ -27,11 +27,12 @@ const server=http.createServer((req,res)=>{
       assert.equal(await page.locator('[data-nav]').count(),4);
       await page.locator('[data-nav="stats"]').click();
       assert.equal(await page.locator('[data-view="stats"] [data-export-backup], [data-view="stats"] #resetAllBtn').count(),0);
-      await page.locator('[data-stats-range="year"]').click();
+      await page.locator('[data-heat-month="prev"]').click();
+      const month=await page.locator('#heatmapMonthLabel').innerText();
       const before=await page.evaluate(()=>window.scrollY);
       await page.evaluate(()=>document.querySelector('[data-open-settings]').click());
       await page.locator('[data-settings-back]').click();
-      assert.equal(await page.evaluate(()=>currentStatsRange),'year');
+      assert.equal(await page.locator('#heatmapMonthLabel').innerText(),month);
       assert.ok(Math.abs(await page.evaluate(()=>window.scrollY)-before)<2);
       await page.locator('[data-open-settings]').click();
       assert.equal(await page.locator('.nav-button.active').getAttribute('data-nav'),'stats');

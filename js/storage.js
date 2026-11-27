@@ -1501,14 +1501,6 @@
       if (typeof clearReviewDraft === "function") clearReviewDraft(reviewDate);
       saveState();
       renderDailyReview();
-      if (
-        typeof renderDailyScoreTrend === "function"
-        && typeof buildDailyScoreTrend === "function"
-        && typeof els !== "undefined"
-        && els.dailyScoreTrendChart
-      ) {
-        renderDailyScoreTrend(buildDailyScoreTrend(currentStatsRange));
-      }
       showReviewSavedStatus();
       return state.dailyReviews[reviewDate];
     }
@@ -1586,14 +1578,6 @@
       saveState();
       closeSheet();
       renderDailyReview();
-      if (
-        typeof renderDailyScoreTrend === "function"
-        && typeof buildDailyScoreTrend === "function"
-        && typeof els !== "undefined"
-        && els.dailyScoreTrendChart
-      ) {
-        renderDailyScoreTrend(buildDailyScoreTrend(currentStatsRange));
-      }
       showToast("复盘已更新");
       return true;
     }

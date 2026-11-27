@@ -18,63 +18,86 @@ const server = http.createServer((req, res) => {
   let browser;
   await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
   try {
-    browser = await chromium.launch({executablePath: process.env.CHROMIUM_PATH || undefined});
-    for (const [width, height] of [[390,844],[393,852],[430,932]]) {
-      const context = await browser.newContext({viewport:{width,height},isMobile:true,hasTouch:true,timezoneId:'Europe/London'});
+    browser = await chromium.launch({
+      executablePath: process.env.CHROMIUM_PATH || undefined,
+      ...(process.env.LIFEOS_TEST_PROXY ? {proxy:{server:process.env.LIFEOS_TEST_PROXY,bypass:'localhost,127.0.0.1'}} : {})
+    });
+    for (const [width,height] of [[375,812],[390,844],[393,852],[402,874],[430,932]]) {
+      const context = await browser.newContext({viewport:{width,height},isMobile:true,hasTouch:true,timezoneId:'Asia/Shanghai'});
       const page = await context.newPage(), errors = [];
       page.on('pageerror', error => errors.push(error.message));
-      await page.goto(`http://127.0.0.1:${server.address().port}`);
- await page.waitForFunction(()=>typeof LifeOSPersistence==='undefined'||LifeOSPersistence.writable);
+      await page.clock.setFixedTime(new Date('2026-11-27T20:51:00+08:00'));
+      await page.goto(process.env.LIFEOS_TEST_URL || `http://127.0.0.1:${server.address().port}`);
+      await page.waitForFunction(()=>LifeOSPersistence.writable);
+      await page.addStyleTag({content:`
+        .q-screen:has(> .q-stats-page.active) { padding-top: 71px; padding-bottom: calc(var(--nav-height) + 34px + 12px); }
+        .bottom-nav { bottom: 34px; }
+        .view.active { animation: none; }
+      `});
       await page.evaluate(() => {
-        state = cloneEmptyState(); state.fixedRewardRulesSince = dateKey(); state.settledThroughDate = yesterdayKey();
-        for (let i = 0; i < 365; i++) {
-          const day = shiftDateKey(dateKey(), -i);
-          state.dailyReviews[day] = i % 6 ? {dailyScore:1 + i % 10} : {};
-        }
-        saveState(); render();
+        state.coins=80.75;
+        state.streak=11;state.lastCompletedDate=dateKey();
+        state.rewards=[{id:'a',name:'一个首饰',currentCoins:0,totalCoins:200},{id:'b',name:'一件衣服',currentCoins:90,totalCoins:200}];
+        state.achievements=[];
+        state.dailyReviews['2026-10-27']={dailyScore:8};
+        recordCoinEvent({type:'task_completed',amount:50,date:dateKey(),history:{name:'测试完成',taskId:'done'}});
+        recordCoinEvent({type:'task_failed',amount:-20,date:'2026-11-23',history:{name:'测试未完成',taskId:'failed'}});
+        recordCoinEvent({type:'task_completed',amount:5,date:'2026-11-24',history:{name:'测试小额',taskId:'small'}});
+        saveState();render();
       });
-      await page.locator('[data-nav="stats"]').click();
-      const chart = page.locator('#dailyScoreTrendChart');
-      const evidence = path.join(root, 'outputs/life-rpg/test-evidence'); fs.mkdirSync(evidence, {recursive:true});
-      const heights = [];
-      for (const [range, count] of [['week',7],['month',30],['year',12]]) {
-        await page.locator(`[data-stats-range="${range}"]`).click();
-        await chart.scrollIntoViewIfNeeded(); await page.waitForTimeout(250);
-        assert.equal(await chart.locator('[data-score-trend-point]').count(), count);
-        assert.equal(await chart.locator('.daily-score-bar').count(), 0);
-        const layout = await chart.evaluate(el => {
-          const bounds = el.getBoundingClientRect();
-          const labels = [...el.querySelectorAll('.daily-score-axis span')].filter(el => el.textContent);
-          return {width:bounds.width,height:bounds.height,overflow:el.scrollWidth > el.clientWidth,
-            pageOverflow:document.documentElement.scrollWidth > innerWidth,
-            labelsFit:labels.every(el => {const r=document.createRange();r.selectNodeContents(el);const b=r.getBoundingClientRect();return b.left>=bounds.left && b.right<=bounds.right;}),
-            count:labels.length};
+      await page.locator('[data-nav="stats"]').tap();
+      const stats=page.locator('.q-stats-page');
+      assert.equal(await stats.locator('#dailyScoreTrendChart,[data-stats-range]').count(),0);
+      assert.equal(await stats.locator('#statStreak').innerText(),'11');
+      assert.equal(await stats.locator('#statCoins').innerText(),'115');
+      assert.deepEqual(await stats.locator('progress').evaluateAll(nodes=>nodes.map(n=>n.value)),[0,45]);
+      assert.equal(await stats.locator('.calendar-day.today.net-4').count(),1);
+      assert.equal(await stats.locator('.calendar-day.bad-3').count(),1);
+      assert.equal(await stats.locator('.calendar-day.net-1').count(),1);
+      const evidence=path.join(root,'outputs/life-rpg/test-evidence');fs.mkdirSync(evidence,{recursive:true});
+      for (const [weeks,days,leading] of [[6,30,6],[5,31,3]]) {
+        const layout = await stats.evaluate(el => {
+          const rect = node => node.getBoundingClientRect();
+          const blocks=[...el.children].map(n=>[n.className,Math.round(rect(n).top),Math.round(rect(n).height)]);
+          const grid=el.querySelector('.calendar-grid'), legend=el.querySelector('.heat-legend');
+          return {
+            blocks,weeks:new Set([...grid.children].map(n=>rect(n).top)).size,
+            days:grid.querySelectorAll('button').length,leading:grid.querySelectorAll('.calendar-empty').length,
+            legendBottom:Math.round(rect(legend).bottom),cardBottom:Math.round(rect(el.querySelector('.chart-card')).bottom),navTop:Math.round(rect(document.querySelector('.bottom-nav')).top),
+            legendRows:new Set([...legend.children].map(n=>rect(n).top)).size,
+            metricHeight:Math.round(rect(el.querySelector('.stat-card')).height),
+            cellHeight:Math.round(rect(grid.querySelector('button')).height),
+            overflow:document.documentElement.scrollWidth>innerWidth,scroll:window.scrollY
+          };
         });
-        assert.equal(layout.overflow, false); assert.equal(layout.pageOverflow, false); assert.equal(layout.labelsFit, true);
-        assert.ok(layout.count <= (range === 'week' ? 7 : 5)); heights.push(layout.height);
-        const point = chart.locator('.daily-score-point:not(.unscored)').first();
-        await point.tap();
-        assert.ok(await chart.locator('.daily-score-tooltip').isVisible());
-        if (range === 'year') assert.match(await chart.locator('.daily-score-tooltip').innerText(), /月平均评分.*天/s);
-        await chart.screenshot({path:path.join(evidence,`score-${range}-${width}.png`)});
-        console.log(JSON.stringify({width,range,layout}));
+        assert.equal(layout.weeks,weeks);assert.equal(layout.days,days);assert.equal(layout.leading,leading);
+        assert.equal(layout.overflow,false);assert.equal(layout.scroll,0);assert.equal(layout.legendRows,1);
+        assert.ok(layout.cellHeight>=32&&layout.cellHeight<=36);
+        assert.ok(layout.metricHeight>=80&&layout.metricHeight<=95);
+        await page.screenshot({path:path.join(evidence,`compact-stats-${width}-${weeks}weeks.png`)});
+        console.log(JSON.stringify({width,height,...layout}));
+        assert.ok(layout.legendBottom+8<=layout.navTop && layout.cardBottom<=layout.navTop,JSON.stringify(layout));
+        await page.locator(`[data-heat-month="${weeks===6?'prev':'next'}"]`).tap();
       }
-      assert.ok(Math.max(...heights)-Math.min(...heights)<=2);
-      for (const kind of ['empty','single','sparse']) {
-        await page.evaluate(kind => {
-          state.dailyReviews = {};
-          if (kind !== 'empty') state.dailyReviews[dateKey()] = {dailyScore:7};
-          if (kind === 'sparse') state.dailyReviews[shiftDateKey(dateKey(), -60)] = {dailyScore:4};
-          selectedDailyScoreTrendKey = null; currentStatsRange = 'year'; renderStatsVisuals();
-        }, kind);
-        assert.equal(await chart.locator('.daily-score-dot').count(), kind === 'empty' ? 0 : kind === 'single' ? 1 : 2);
-        assert.equal(await chart.locator('polyline').count(), 0);
-        await chart.screenshot({path:path.join(evidence,`score-${kind}-${width}.png`)});
-      }
-      await page.evaluate(() => {state.dailyReviews[dateKey()].dailyScore=9;renderStatsVisuals();});
-      assert.match(await chart.locator('.daily-score-summary').innerText(), /平均 6.5/);
-      assert.deepEqual(errors, []);
+      await stats.locator('.calendar-day.today').tap();
+      await page.locator('#dayDetailBackdrop').waitFor({state:'visible'});
+      assert.match(await page.locator('#dayDetailContent').innerText(),/测试完成/);
+      await page.evaluate(()=>closeDayDetail());
+      assert.equal(await page.evaluate(()=>validateLifeOSBackup(createLifeOSBackup()).dailyReviews['2026-10-27'].dailyScore),8);
+      await page.evaluate(()=>{
+        state.rewards.push(...Array.from({length:14},(_,i)=>({id:'extra-'+i,name:'额外基金 '+i,currentCoins:0,totalCoins:100})));
+        render();
+      });
+      assert.equal(await stats.locator('progress').count(),16);
+      await page.evaluate(()=>window.scrollTo(0,document.documentElement.scrollHeight));
+      const legend = await stats.locator('.heat-legend').boundingBox(), nav = await page.locator('.bottom-nav').boundingBox();
+      assert.ok(legend.y>=0 && legend.y+legend.height+8<=nav.y);
+      assert.deepEqual(errors,[]);
       await context.close();
     }
-  } finally {await browser?.close();server.closeAllConnections();await new Promise(resolve=>server.close(resolve));}
-})().catch(error=>{console.error(error);process.exitCode=1;});
+  } finally {
+    await browser?.close();
+    server.closeAllConnections();
+    await new Promise(resolve => server.close(resolve));
+  }
+})().catch(error => { console.error(error); process.exitCode=1; });
