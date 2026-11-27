@@ -2020,6 +2020,51 @@ body.review-editing .screen {
 }
 .q-stats-page .heat-legend { justify-content: space-between; margin-top: 8px; gap: 4px 8px; font-size: 12px; }
 .q-stats-page .heat-legend span { gap: 4px; }
+
+@media (max-width: 600px) and (orientation: portrait) {
+  .q-screen:has(> .q-stats-page.active) {
+    --stats-safe-top: env(safe-area-inset-top);
+    --stats-safe-bottom: env(safe-area-inset-bottom);
+    --stats-header-inset: calc(var(--stats-safe-top) + 12px);
+    --stats-nav-inset: calc(var(--nav-height) + max(12px, var(--stats-safe-bottom)));
+    --stats-air: clamp(0px, (100dvh - var(--stats-header-inset) - var(--stats-nav-inset) - 655px) / 11, 8px);
+    padding-block: var(--stats-header-inset) calc(var(--stats-nav-inset) + 12px);
+  }
+
+  .q-stats-page.active {
+    display: flex;
+    flex-direction: column;
+    min-height: min(780px, calc(100dvh - var(--stats-header-inset) - var(--stats-nav-inset) - 20px));
+  }
+
+  .q-stats-page.active > * { flex-shrink: 0; }
+  .q-stats-page > .goal-fund-entry {
+    margin-bottom: calc(12px + var(--stats-air));
+    padding: calc(4px + var(--stats-air)) calc(14px + var(--stats-air) / 2) calc(10px + var(--stats-air));
+  }
+  .q-stats-page .stats-fund-list { gap: calc(6px + var(--stats-air) / 2); padding-top: calc(var(--stats-air) / 2); }
+  .q-stats-page .stats-fund-list:not(:empty) + .stats-achievement-list {
+    margin-top: calc(8px + var(--stats-air) / 2);
+    padding-top: calc(6px + var(--stats-air) / 2);
+  }
+  .q-stats-page .stats-grid .stat-card { padding: calc(12px + var(--stats-air) / 2) calc(14px + var(--stats-air) / 2); }
+  .q-stats-page > .chart-card {
+    flex-grow: 1;
+    display: flex;
+    flex-direction: column;
+    margin-top: calc(12px + var(--stats-air));
+    padding-block: calc(6px + var(--stats-air) / 2) calc(8px + var(--stats-air) / 2);
+  }
+  .q-stats-page #heatmapChart,
+  .q-stats-page .calendar-heatmap {
+    flex: 1 0 auto;
+    display: flex;
+    flex-direction: column;
+  }
+  .q-stats-page .calendar-heatmap .calendar-grid { flex: 1 0 auto; grid-auto-rows: minmax(32px, 1fr); }
+  .q-stats-page .calendar-heatmap .calendar-weekdays { margin-bottom: calc(4px + var(--stats-air) / 3); }
+  .q-stats-page .heat-legend { margin-top: calc(8px + var(--stats-air) / 2); }
+}
 .stats-grid {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));

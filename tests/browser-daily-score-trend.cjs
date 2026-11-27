@@ -30,7 +30,7 @@ const server = http.createServer((req, res) => {
       await page.goto(process.env.LIFEOS_TEST_URL || `http://127.0.0.1:${server.address().port}`);
       await page.waitForFunction(()=>LifeOSPersistence.writable);
       await page.addStyleTag({content:`
-        .q-screen:has(> .q-stats-page.active) { padding-top: 71px; padding-bottom: calc(var(--nav-height) + 34px + 12px); }
+        .q-screen:has(> .q-stats-page.active) { --stats-safe-top: 59px; --stats-safe-bottom: 34px; }
         .bottom-nav { bottom: 34px; }
         .view.active { animation: none; }
       `});
@@ -54,7 +54,7 @@ const server = http.createServer((req, res) => {
       assert.equal(await stats.locator('.calendar-day.today.net-4').count(),1);
       assert.equal(await stats.locator('.calendar-day.bad-3').count(),1);
       assert.equal(await stats.locator('.calendar-day.net-1').count(),1);
-      const evidence=path.join(root,'outputs/life-rpg/test-evidence');fs.mkdirSync(evidence,{recursive:true});
+      const evidence=process.env.LIFEOS_EVIDENCE_DIR || path.join(root,'outputs/life-rpg/test-evidence');fs.mkdirSync(evidence,{recursive:true});
       for (const [weeks,days,leading] of [[6,30,6],[5,31,3]]) {
         const layout = await stats.evaluate(el => {
           const rect = node => node.getBoundingClientRect();
@@ -67,16 +67,18 @@ const server = http.createServer((req, res) => {
             legendRows:new Set([...legend.children].map(n=>rect(n).top)).size,
             metricHeight:Math.round(rect(el.querySelector('.stat-card')).height),
             cellHeight:Math.round(rect(grid.querySelector('button')).height),
+            cellWidth:Math.round(rect(grid.querySelector('button')).width),
             overflow:document.documentElement.scrollWidth>innerWidth,scroll:window.scrollY
           };
         });
         assert.equal(layout.weeks,weeks);assert.equal(layout.days,days);assert.equal(layout.leading,leading);
         assert.equal(layout.overflow,false);assert.equal(layout.scroll,0);assert.equal(layout.legendRows,1);
-        assert.ok(layout.cellHeight>=32&&layout.cellHeight<=36);
+        assert.ok(layout.cellHeight>=32 && layout.cellHeight/layout.cellWidth>=0.75 && layout.cellHeight/layout.cellWidth<=1.18,JSON.stringify(layout));
         assert.ok(layout.metricHeight>=80&&layout.metricHeight<=95);
-        await page.screenshot({path:path.join(evidence,`compact-stats-${width}-${weeks}weeks.png`)});
+        await page.screenshot({path:path.join(evidence,`stats-${width}-${weeks}weeks.png`)});
         console.log(JSON.stringify({width,height,...layout}));
         assert.ok(layout.legendBottom+8<=layout.navTop && layout.cardBottom<=layout.navTop,JSON.stringify(layout));
+        if(width>=390)assert.ok(layout.navTop-layout.cardBottom>=16 && layout.navTop-layout.cardBottom<=24,JSON.stringify(layout));
         await page.locator(`[data-heat-month="${weeks===6?'prev':'next'}"]`).tap();
       }
       await stats.locator('.calendar-day.today').tap();
