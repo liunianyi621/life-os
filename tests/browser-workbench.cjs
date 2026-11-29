@@ -1,40 +1,133 @@
 const assert=require('node:assert/strict'),fs=require('node:fs'),path=require('node:path'),http=require('node:http'),{chromium}=require('playwright');
 const root=path.resolve(__dirname,'..'),server=http.createServer((req,res)=>{const file=path.resolve(root,'.'+new URL(req.url,'http://localhost').pathname.replace(/\/$/,'/index.html'));if(!file.startsWith(root+'/'))return res.writeHead(403).end();try{res.setHeader('Content-Type',file.endsWith('.js')?'text/javascript':file.endsWith('.css')?'text/css':'text/html');res.end(fs.readFileSync(file));}catch{res.writeHead(404).end();}});
-(async()=>{await new Promise(r=>server.listen(0,'127.0.0.1',r));let browser;try{
- browser=await chromium.launch({executablePath:process.env.CHROMIUM_PATH,...(process.env.LIFEOS_TEST_PROXY?{proxy:{server:process.env.LIFEOS_TEST_PROXY,bypass:'127.0.0.1,localhost'}}:{})});
- for(const [width,height] of [[375,812],[390,844],[430,932]]){
- const context=await browser.newContext({viewport:{width,height},isMobile:true,hasTouch:true,timezoneId:'Asia/Shanghai'}),page=await context.newPage(),errors=[];page.on('pageerror',e=>errors.push(e.message));
- await page.goto(process.env.LIFEOS_TEST_URL||'http://127.0.0.1:'+server.address().port);await page.waitForFunction(()=>LifeOSPersistence.writable);
- await page.clock.setFixedTime(new Date('2026-11-17T10:00:00+08:00'));
- const ids=await page.evaluate(()=>{state=cloneEmptyState();state.coins=1000;state.rewards=defaultFundRewards();state.settledThroughDate=yesterdayKey();state.fixedRewardRulesSince=dateKey();runAutomaticChecks({initializeDailyHabits:true,showToast:false});const p=saveWorkbenchProject({name:'原有项目'}),q=saveOutlineProject({name:'第二项目'});const g=wbProjectGroups(p)[0].id,t=saveWorkbenchTask({name:'保留的行动',projectId:p,groupId:g,dueDate:'2026-11-25'});render();return {p,q,g,t};});
- await page.locator('[data-nav=workbench]').tap();assert.equal(await page.locator('#workbenchFilters').count(),0);assert.equal(await page.locator('.outline-project').count(),2);assert.equal(await page.locator('.outline-category-heading').count(),3);assert.equal(await page.locator('.outline-content').count(),0);
- const density=await page.locator('.outline-category-heading').evaluateAll(nodes=>nodes.map(n=>n.getBoundingClientRect().height));assert.ok(density.every(h=>h>=38&&h<=44));
- await page.locator('[data-outline-group="'+ids.g+'"]').tap();assert.equal(await page.locator('.outline-content').count(),1);
- const hold=async locator=>{const h=await locator.elementHandle();await h.dispatchEvent('pointerdown',{button:0,isPrimary:true,pointerId:5,pointerType:'touch',clientX:20,clientY:20});await page.waitForTimeout(550);await h.dispatchEvent('pointerup');};
- await hold(page.locator('[data-outline-project="'+ids.p+'"]'));assert.equal(await page.locator('.outline-editor').count(),1);assert.equal(await page.locator('#sheetBackdrop').isVisible(),false);
- await page.locator('#outlineText').fill('改名后的项目');await page.setViewportSize({width,height:500});await page.evaluate(()=>{syncSheetViewport();ensureFocusedFormFieldVisible();});assert.ok((await page.locator('#outlineText').boundingBox()).y+(await page.locator('#outlineText').boundingBox()).height<=500);await page.locator('.outline-editor [type=submit]').tap();await page.setViewportSize({width,height});assert.equal(await page.locator('[data-outline-group="'+ids.g+'"]').getAttribute('aria-expanded'),'true');
- await hold(page.locator('[data-outline-group="'+ids.g+'"]'));await page.locator('#outlineText').fill('行程资料');await page.locator('.outline-editor [type=submit]').tap();
- await page.locator('[data-outline-add=note][data-group-id="'+ids.g+'"]').tap();await page.locator('#outlineText').fill('第一行\nhttps://example.com/资料\n第三行');await page.locator('.outline-editor [type=submit]').tap();
- const n=await page.evaluate(()=>state.workbench.notes[0].id);assert.equal(await page.locator('.is-note').innerText(),'第一行\nhttps://example.com/资料\n第三行');
- await hold(page.locator('[data-outline-content="'+n+'"]'));await page.locator('#outlineText').fill('修改的备注\n链接 https://example.com');await page.locator('[data-outline-cancel]').tap();assert.match(await page.locator('.is-note').innerText(),/第一行/);
- await page.locator('[data-outline-complete="'+ids.t+'"]').tap();assert.equal(await page.locator('.outline-content.is-complete').count(),1);assert.equal(await page.evaluate(()=>state.coins),1000);await page.locator('[data-outline-complete="'+ids.t+'"]').tap();assert.equal(await page.locator('.outline-content.is-complete').count(),0);
- await page.evaluate(id=>{saveSprintRange(10,20);addWorkbenchToday(id,{hour:10});},ids.t);await page.locator('[data-outline-complete="'+ids.t+'"]').tap();assert.equal(await page.evaluate(()=>state.coins),1050);await page.locator('[data-contextual-undo]').tap();assert.equal(await page.evaluate(()=>state.coins),1000);
- const handle=page.locator('[data-outline-handle=content][data-id="'+n+'"]');await handle.focus();await handle.press('ArrowUp');assert.equal(await page.evaluate(({p,g})=>wbOutlineContents(p,g)[0].item.type,ids),'note');
- const projectHandle=page.locator('[data-outline-handle=project][data-id="'+ids.q+'"]');await projectHandle.focus();await projectHandle.press('ArrowUp');assert.equal(await page.evaluate(()=>state.workbench.projects[0].id),ids.q);
- if(width===390){
-   const cdp=await context.newCDPSession(page);
-   const drag=async(from,to)=>{await from.scrollIntoViewIfNeeded();const a=await from.boundingBox(),b=await to.boundingBox(),x=a.x+a.width/2,y=a.y+a.height/2,end=b.y+b.height/2;await cdp.send('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:[{x,y}]});for(let i=1;i<=5;i++)await cdp.send('Input.dispatchTouchEvent',{type:'touchMove',touchPoints:[{x,y:y+(end-y)*i/5}]});await cdp.send('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[]});};
-   await drag(page.locator('[data-outline-handle=project][data-id="'+ids.p+'"]'),page.locator('[data-outline-handle=project][data-id="'+ids.q+'"]'));assert.equal(await page.evaluate(()=>state.workbench.projects[0].id),ids.p);
-   await drag(page.locator('[data-outline-handle=content][data-id="'+ids.t+'"]'),page.locator('[data-outline-handle=content][data-id="'+n+'"]'));assert.equal(await page.evaluate(({p,g})=>wbOutlineContents(p,g)[0].kind,ids),'task');
-   const category=await page.evaluate(id=>wbProjectGroups(id)[1].id,ids.p);await drag(page.locator('[data-outline-handle=group][data-id="'+category+'"]'),page.locator('[data-outline-handle=group][data-id="'+ids.g+'"]'));assert.equal(await page.evaluate(id=>wbProjectGroups(id)[0].id,ids.p),category);
+(async()=>{
+ await new Promise(r=>server.listen(0,'127.0.0.1',r));let browser;
+ try{
+ browser=await chromium.launch({executablePath:process.env.CHROMIUM_PATH,
+ ...(process.env.LIFEOS_TEST_PROXY?{proxy:{server:process.env.LIFEOS_TEST_PROXY,bypass:'localhost,127.0.0.1'}}:{})});
+ for(const [width,height] of [[375,812],[390,844],[402,874],[430,932]]){
+   const context=await browser.newContext({viewport:{width,height},isMobile:true,hasTouch:true,timezoneId:'Asia/Shanghai'});
+   const page=await context.newPage(),errors=[];page.on('pageerror',e=>errors.push(e.message));
+   page.setDefaultTimeout(7000);
+   await page.clock.setFixedTime(new Date('2026-11-29T10:00:00+08:00'));
+   await page.goto(process.env.LIFEOS_TEST_URL||'http://127.0.0.1:'+server.address().port);await page.waitForFunction(()=>LifeOSPersistence.writable);
+   await page.addStyleTag({content:'.view.active{animation:none!important}'});
+   const ids=await page.evaluate(()=>{
+     const p=saveOutlineProject({name:'已有项目'}),g=saveWorkbenchGroup(p,{name:'原有分类'}),q=saveOutlineProject({name:'另一个项目'});
+     saveWorkbenchNote({projectId:p,groupId:g,text:'已有第一行\n已有第二行'});
+     const task=saveWorkbenchTask({projectId:p,groupId:g,name:'已关联任务'});
+     saveSprintRange(10,18);const execution=addWorkbenchToday(task,{hour:10});return {p,q,task,execution};
+   });
+   await page.locator('[data-nav=workbench]').tap();
+   const cards=page.locator('[data-notebook-card]'), textbox=page.getByRole('textbox',{name:'想到什么就写下来'});
+   assert.equal(await cards.count(),2);assert.equal(await page.locator('[data-outline-row],[data-notebook-handle]').count(),0);
+   for(const text of ['移到笔记','需要修改','待办三','待办四','待办五']){
+     await textbox.fill(text);await textbox.press('Enter');assert.equal(await textbox.inputValue(),'');
+     assert.ok(await textbox.evaluate(el=>document.activeElement===el));
+   }
+   assert.equal(await page.locator('[data-notebook-item]').count(),4);
+   await page.locator('[data-notebook-expand]').tap();assert.equal(await page.locator('[data-notebook-item]').count(),5);
+   await page.getByRole('button',{name:'需要修改',exact:true}).tap();
+   const edit=page.getByRole('textbox',{name:'编辑随手记'});await edit.fill('已直接编辑');await edit.press('Enter');
+   await page.getByRole('button',{name:'完成：已直接编辑',exact:true}).tap();
+   assert.equal(await page.getByRole('button',{name:'已直接编辑',exact:true}).count(),0);
+   await page.locator('[data-notebook-completed]').tap();
+   await page.getByRole('button',{name:'恢复待办：已直接编辑',exact:true}).tap();
+   await page.getByRole('button',{name:'已直接编辑',exact:true}).waitFor();
+   const openMenu=async(locator)=>{
+     const cdp=await context.newCDPSession(page);
+     await locator.scrollIntoViewIfNeeded();const box=await locator.boundingBox(),point={x:box.x+box.width/2,y:box.y+box.height/2};
+     await cdp.send('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:[point]});
+     await page.waitForTimeout(530);
+     assert.ok(await page.locator('#sheetBackdrop').isVisible(),JSON.stringify(await page.evaluate(({x,y})=>({hit:document.elementFromPoint(x,y)?.outerHTML?.slice(0,150),press:Boolean(notebookUI.press),menu:notebookUI.menu}),point)));
+     await cdp.send('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[]});
+     await cdp.detach();
+   };
+   await openMenu(page.getByRole('button',{name:'移到笔记',exact:true}));
+   await page.locator('[data-notebook-menu=move]').tap();await page.locator('[data-notebook-move="'+ids.p+'"]').tap();
+   assert.equal(await page.getByRole('button',{name:'移到笔记',exact:true}).count(),0);
+   await page.getByRole('button',{name:'新建项目'}).tap();
+   await page.getByRole('textbox',{name:'项目名称'}).fill('新笔记');
+   await page.locator('#sheetForm').getByRole('button',{name:'保存',exact:true}).tap();assert.equal(await cards.count(),3);
+   const first=page.locator('[data-notebook-open="'+ids.p+'"]');
+   await openMenu(first);await page.getByRole('button',{name:'编辑名称'}).tap();
+   await page.getByRole('textbox',{name:'项目名称'}).fill('项目新名称');
+   await page.locator('#sheetForm').getByRole('button',{name:'保存',exact:true}).tap();
+   await openMenu(first);await page.locator('[data-notebook-menu=icon]').tap();await page.getByRole('button',{name:'相机',exact:true}).tap();
+   await openMenu(first);await page.locator('[data-notebook-menu=size]').tap();
+   assert.equal(await first.locator('svg').getAttribute('data-lucide'),'camera');
+   assert.equal(await page.locator('.notebook-card-wide').count(),1);
+   await openMenu(first);await page.locator('[data-notebook-menu=sort]').tap();
+   const firstHandle=cards.first().locator('[data-notebook-handle]'), target=cards.nth(1);
+   if(width===390){
+     const cdp=await context.newCDPSession(page),a=await firstHandle.boundingBox(),b=await target.boundingBox();
+     const from={x:a.x+a.width/2,y:a.y+a.height/2},to={x:b.x+b.width/2,y:b.y+b.height/2};
+     await cdp.send('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:[from]});
+     await cdp.send('Input.dispatchTouchEvent',{type:'touchMove',touchPoints:[to]});
+     await cdp.send('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[]});
+   }else{await firstHandle.focus();await firstHandle.press('ArrowDown');}
+   assert.equal(await cards.first().getAttribute('data-notebook-card'),ids.q);
+   await page.locator('[data-notebook-sort-done]').tap();
+   assert.equal(await page.locator('[data-notebook-handle]').count(),0);
+   assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth),false);
+   const evidence=process.env.LIFEOS_EVIDENCE_DIR||path.join(root,'outputs/life-rpg/test-evidence');
+   fs.mkdirSync(evidence,{recursive:true});await page.screenshot({path:path.join(evidence,'workbench-'+width+'.png')});
+   await first.tap();
+   const editor=page.getByRole('textbox',{name:'项目笔记'});
+   assert.match(await editor.innerText(),/原有分类[\s\S]*已关联任务[\s\S]*已有第一行[\s\S]*已有第二行[\s\S]*移到笔记/);
+   await editor.locator('.notebook-linked-task button').first().tap();
+   assert.equal(await page.evaluate(id=>state.dailyTasks.find(t=>t.id===id).status,ids.execution),'completed');
+   assert.equal(await page.evaluate(()=>state.coins),50);
+   await editor.press('End');
+   await editor.locator('p').last().tap();
+   await page.keyboard.insertText('拍摄笔记');await page.locator('[data-notebook-command=heading]').tap();
+   assert.equal(await editor.locator('h1').innerText(),'拍摄笔记');
+   await page.locator('[data-notebook-command=heading]').tap();
+   assert.match(await editor.locator('h2').last().innerText(),/拍摄笔记/);
+   await page.keyboard.press('End');await page.keyboard.press('Enter');
+   await page.locator('[data-notebook-command=bullets]').tap();await page.keyboard.insertText('器材');
+   await page.keyboard.press('Enter');await page.keyboard.insertText('脚架');
+   assert.equal(await editor.locator('li').count(),2);
+   await page.keyboard.press('Enter');await page.keyboard.press('Enter');
+   await page.locator('[data-notebook-command=todo]').tap();await page.keyboard.insertText('检查电池');
+   await page.keyboard.press('Enter');await page.keyboard.press('Enter');await page.keyboard.insertText('新的段落');
+   assert.equal(await editor.locator('.notebook-todo').count(),2);
+   const check=editor.locator('.notebook-todo').last().getByRole('button');await check.tap();
+   assert.equal(await check.getAttribute('aria-pressed'),'true');assert.equal(await page.evaluate(()=>state.coins),50);
+   await page.locator('[data-notebook-command=undo]').tap();assert.equal(await check.getAttribute('aria-pressed'),'false');
+   assert.equal(await editor.locator('p').last().innerText(),'新的段落');
+   if(width===402){
+     const cdp=await context.newCDPSession(page);
+     await editor.locator('p').last().tap();await page.keyboard.press('End');await page.keyboard.press('Enter');
+     await cdp.send('Input.imeSetComposition',{text:'zhongwen',selectionStart:8,selectionEnd:8});
+     await cdp.send('Input.insertText',{text:'中文输入'});
+     await page.waitForFunction(()=>document.querySelector('.ProseMirror')?.textContent.includes('中文输入'));
+     assert.doesNotMatch(await editor.innerText(),/zhongwen/);
+     await page.evaluate(()=>{
+       Object.defineProperty(visualViewport,'height',{configurable:true,value:400});
+       visualViewport.dispatchEvent(new Event('resize'));
+     });
+     assert.equal(await page.locator('.bottom-nav').isVisible(),false);
+     await page.waitForFunction(()=>notebookUI.editor.caret().bottom<=visualViewport.height+visualViewport.offsetTop);
+     await page.evaluate(()=>{delete visualViewport.height;visualViewport.dispatchEvent(new Event('resize'));});
+     assert.equal(await page.locator('.bottom-nav').isVisible(),true);
+     await cdp.detach();
+   }
+   await page.screenshot({path:path.join(evidence,'workbench-note-'+width+'.png')});
+   await page.reload();await page.waitForFunction(()=>LifeOSPersistence.writable);
+   await page.locator('[data-nav=workbench]').tap();assert.equal(await cards.first().getAttribute('data-notebook-card'),ids.q);
+   await first.tap();assert.match(await editor.innerText(),/拍摄笔记[\s\S]*脚架[\s\S]*检查电池[\s\S]*新的段落/);
+   assert.equal(await page.evaluate(()=>createLifeOSBackup().data.workbench.notebook.version),1);
+   if(width===402)assert.match(await editor.innerText(),/中文输入/);
+   await page.getByRole('button',{name:'返回工作台'}).tap();
+   await openMenu(page.getByRole('button',{name:'新笔记',exact:true}));
+   await page.locator('[data-notebook-menu=delete-project]').tap();
+   await page.locator('#confirmAcceptBtn').tap();
+   assert.equal(await cards.count(),2);
+   assert.ok(await page.evaluate(()=>state.workbench.projects.some(p=>p.name==='新笔记'&&p.status==='deleted')));
+   assert.equal(await page.evaluate(()=>state.coins),50);assert.deepEqual(errors,[]);
+   console.log(JSON.stringify({width,inbox:true,move:true,note:true,sort:true,linkedOnce:true,reload:true}));
+   await context.close();
  }
- await page.locator('[data-outline-new-group="'+ids.q+'"]').tap();await page.locator('#outlineText').fill('个人资料');await page.locator('.outline-editor [type=submit]').tap();
- const secondGroup=await page.evaluate(id=>wbProjectGroups(id)[0].id,ids.q);await page.locator('[data-outline-group="'+secondGroup+'"]').tap();await page.locator('[data-outline-add=task][data-group-id="'+secondGroup+'"]').tap();await page.locator('#outlineText').fill('新的待办');await page.locator('.outline-editor [type=submit]').tap();
- const out=path.join(root,'outputs/life-rpg/test-evidence');fs.mkdirSync(out,{recursive:true});await page.screenshot({path:path.join(out,'outline-'+width+'.png'),fullPage:true});
- assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth),false);
- await page.reload();await page.waitForFunction(()=>LifeOSPersistence.writable);await page.locator('[data-nav=workbench]').tap();assert.equal(await page.locator('.outline-content').count(),0);assert.equal(await page.evaluate(()=>state.workbench.projects[0].id),width===390?ids.p:ids.q);
- await page.locator('[data-outline-group="'+ids.g+'"]').tap();assert.equal(await page.evaluate(()=>state.workbench.notes[0].text),'第一行\nhttps://example.com/资料\n第三行');
- await hold(page.locator('[data-outline-group="'+ids.g+'"]'));await page.locator('[data-outline-delete]').tap();assert.match(await page.locator('#confirmMessage').innerText(),/1 项待办和 1 条备注/);await page.locator('#confirmCancelBtn').tap();assert.equal(await page.locator('.outline-editor').count(),1);await page.locator('[data-outline-cancel]').tap();
- assert.deepEqual(errors,[]);console.log(JSON.stringify({width,outline:true,inlineEdit:true,notes:true,order:true,reload:true,coins:true}));await context.close();
- }
-}finally{await browser?.close();server.closeAllConnections();await new Promise(r=>server.close(r));}})().catch(e=>{console.error(e);process.exitCode=1;});
+ }finally{await browser?.close();server.closeAllConnections();await new Promise(r=>server.close(r));}
+})().catch(e=>{console.error(e);process.exitCode=1;});

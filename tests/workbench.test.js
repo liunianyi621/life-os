@@ -2,7 +2,7 @@ const test=require('node:test'),assert=require('node:assert/strict'),fs=require(
 function runtime(){
  const clock={time:'2026-11-17T10:00:00'},store=new Map();
  const context=vm.createContext({console,setTimeout,clearTimeout,Date:class extends Date{constructor(...a){super(...(a.length?a:[clock.time]));}static now(){return new Date(clock.time).getTime();}},window:{setTimeout,clearTimeout},document:{},localStorage:{getItem:k=>store.get(k)??null,setItem:(k,v)=>store.set(k,v),removeItem:k=>store.delete(k)}});
- for(const n of ['workbench','storage','backup','tasks','habits','economy','daily-tasks','focus','settlement','memos','priority-plan','unified-priorities','day-modes'])vm.runInContext(fs.readFileSync(path.join(__dirname,'../js/'+n+'.js'),'utf8'),context);
+ for(const n of ['workbench','workbench-notebook','storage','backup','tasks','habits','economy','daily-tasks','focus','settlement','memos','priority-plan','unified-priorities','day-modes'])vm.runInContext(fs.readFileSync(path.join(__dirname,'../js/'+n+'.js'),'utf8'),context);
  const run=s=>vm.runInContext(s,context);
  run(`state=cloneEmptyState();state.coins=1000;state.rewards=defaultFundRewards();render=()=>{};scheduleRender=()=>{};showToast=()=>{};closeSheet=()=>{};hideToast=()=>{};updatePrimaryReadouts=()=>{};showUndoToast=d=>pendingUndo=d;els={dayDetailBackdrop:{classList:{contains:()=>true}}};runAutomaticChecks({initializeDailyHabits:true,showToast:false});`);
  run("saveSprintRange(10,20);const defaultProject=saveWorkbenchProject({name:'测试项目'});function task(data){return saveWorkbenchTask({projectId:data.id?wbTask(data.id).projectId:defaultProject,...data})}");
@@ -87,4 +87,46 @@ test('Outline notes, sibling orders and confirmed hierarchy removal preserve led
  assert.equal(run('wbProjectGroups(p)[0].id'),run('b'));assert.equal(run('wbOutlineContents(p,a)[0].item.id'),run('second'));assert.equal(run('state.workbench.notes[0].text'),'第一行\nhttps://example.com');assert.equal(run('state.coins'),1000);assert.equal(run('state.history.length'),0);
  assert.throws(()=>run('reorderWorkbenchOutline("content",n,t,p,b)'));
  run('const execution=addWorkbenchToday(t,{hour:10});deleteWorkbenchOutline("project",p)');assert.equal(run('state.dailyTasks[0].status'),'deleted');assert.equal(run('state.workbench.notes[0].status'),'deleted');assert.equal(run('state.workbench.projects.find(x=>x.id===p).status'),'deleted');assert.equal(run('state.coins'),1000);
+});
+test('Notebook migration projects legacy headings, ordering, text and task identity without rewriting source data',()=>{
+ const {run}=runtime();
+ run(`const p=defaultProject,g=wbProjectGroups(p)[0].id;
+ const t=task({name:'旧任务',groupId:g});
+ const n=saveWorkbenchNote({projectId:p,groupId:g,text:'第一行\\n\\n第二行'});
+ reorderWorkbenchOutline('content',n,t,p,g);const execution=addWorkbenchToday(t,{hour:10});
+ const source=JSON.stringify(state.workbench);const oldBackup=createLifeOSBackup();
+ const draft=notebookProject(state.workbench.projects[0]);`);
+ assert.equal(run('JSON.stringify(state.workbench)'),run('source'));
+ assert.equal(run('draft.doc.content[0].content[0].text'),'紧急');
+ assert.equal(run('draft.doc.content[1].content[0].text'),'第一行');
+ assert.equal(run('draft.doc.content[2].content'),undefined);
+ assert.equal(run('draft.doc.content[3].content[0].text'),'第二行');
+ assert.equal(run('draft.doc.content[4].attrs.id'),run('t'));
+ run("addNotebookInbox('新记录');const saved=JSON.stringify(state.workbench.notebook);state=loadState();changeNotebook(()=>{})");
+ assert.equal(run('JSON.stringify(state.workbench.notebook)'),run('saved'));
+ assert.equal(run('state.dailyTasks[0].workbenchTaskId'),run('t'));
+ assert.equal(run('wbTask(t).executionIds[0]'),run('execution'));
+ run('completeWorkbenchTask(t);const newBackup=createLifeOSBackup();restoreLifeOSBackup(newBackup)');
+ assert.equal(run('state.coins'),1050);
+ assert.equal(run('wbEffectiveStatus(wbTask(t))'),'completed');
+ assert.equal(run('state.workbench.notebook.projects[0].doc.content[4].attrs.id'),run('t'));
+ run('restoreLifeOSBackup(oldBackup);changeNotebook(()=>{})');
+ assert.equal(run('state.workbench.notebook.projects[0].doc.content[4].attrs.id'),run('t'));
+});
+
+test('Inbox move is atomic and idempotent, preserves checked status and never settles coins',()=>{
+ const {run,at}=runtime();
+ run(`addNotebookInbox('准备材料');const id=state.workbench.notebook.inbox[0].id;
+ editNotebookInbox(id,i=>{i.text='最后一版';i.done=true;});
+ const before=JSON.stringify(state);const write=localStorage.setItem;
+ localStorage.setItem=()=>{throw Error('quota');};`);
+ assert.throws(()=>run('moveNotebookInbox(id,defaultProject)'));
+ assert.equal(run('JSON.stringify(state)'),run('before'));
+ run('localStorage.setItem=write;moveNotebookInbox(id,defaultProject);moveNotebookInbox(id,defaultProject);state=loadState()');
+ at('2026-11-18T10:00:00');run('runAutomaticChecks();state=loadState()');
+ assert.equal(run('state.workbench.notebook.inbox.length'),0);
+ assert.equal(run("state.workbench.notebook.projects[0].doc.content.filter(b=>b.type==='todo').length"),1);
+ assert.equal(run("state.workbench.notebook.projects[0].doc.content.find(b=>b.type==='todo').attrs.checked"),true);
+ assert.equal(run("state.workbench.notebook.projects[0].doc.content.find(b=>b.type==='todo').content[0].text"),'最后一版');
+ assert.equal(run('state.dailyTasks.length'),0);assert.equal(run('state.history.length'),0);assert.equal(run('state.coins'),1000);
 });

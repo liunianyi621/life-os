@@ -9,7 +9,7 @@ function reportWorkbenchError(error) {
   message.textContent=error.message||'保存未成功，请重试';
 }
 function wbProjectName(id) { return state.workbench?.projects.find(p=>p.id===id)?.name||'未分类'; }
-function renderWorkbench(){return renderWorkbenchOutline();}
+function renderWorkbench(){return renderWorkbenchNotebook();}
 function renderWorkbenchLegacy() {
   const filters=document.getElementById('workbenchFilters'),list=document.getElementById('workbenchList');
   if(!filters||!list)return;
@@ -151,7 +151,8 @@ document.addEventListener('submit',event=>{
     if(sheetMode==='workbench-project'){workbenchProjectFilter=saveOutlineProject({id:editingId,name:data.name});workbenchShowingCompleted=false;closeSheet();render();return;}
     if(sheetMode==='workbench-schedule'){addWorkbenchToday(editingId,{hour:Number(data.hour)});closeSheet();render();return;}
     const task=editingId&&wbTask(editingId),context=workbenchEditorContext;
-    saveWorkbenchTask({...data,id:editingId,projectId:context.projectId,groupId:task?.projectId===null?undefined:context.group,priority:task?task.priority:'normal',status:task?wbEffectiveStatus(task):'todo'});
+    const groupId=wbProjectGroups(context.projectId).some(group=>group.id===context.group)?context.group:undefined;
+    saveWorkbenchTask({...data,id:editingId,projectId:context.projectId,groupId,priority:task?task.priority:'normal',status:task?wbEffectiveStatus(task):'todo'});
     closeSheet();render();
   }catch(error){reportWorkbenchError(error);}
 });
@@ -166,7 +167,7 @@ function workbenchPressTarget(target){
   if(project&&project.dataset.wbFilter!=='all')return {node:project,projectId:project.dataset.wbFilter};
   const row=target.closest('[data-wb-row]');return row?{node:row,taskId:row.dataset.wbRow}:null;
 }
-function openWorkbenchPressMenu(target){if(target.outlineKind)startOutlineEdit(target.outlineKind,target.id,target.projectId,target.groupId);else if(target.groupId)openWorkbenchGroupMenu(target.projectId,target.groupId);else if(target.projectId)openWorkbenchProjectMenu(target.projectId);else openWorkbenchTaskMenu(target.taskId);}
+function openWorkbenchPressMenu(target){if(target.groupId)openWorkbenchGroupMenu(target.projectId,target.groupId);else if(target.projectId)openWorkbenchProjectMenu(target.projectId);else openWorkbenchTaskMenu(target.taskId);}
 document.addEventListener('pointerdown',event=>{
   clearWorkbenchPress();if(event.button!==0||event.isPrimary===false)return;
   const target=workbenchPressTarget(event.target);if(!target)return;

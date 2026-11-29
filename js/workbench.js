@@ -31,7 +31,8 @@ function workbenchValid(data, executions = []) {
       dates.add(execution.localDateKey);
     }
   }
-  return executions.every(e=>e.workbenchTaskId===undefined || (tasks.has(e.workbenchTaskId)&&tasks.get(e.workbenchTaskId).executionIds.includes(e.id)));
+  return executions.every(e=>e.workbenchTaskId===undefined || (tasks.has(e.workbenchTaskId)&&tasks.get(e.workbenchTaskId).executionIds.includes(e.id)))
+    && (data.notebook===undefined || (typeof notebookValid==='function' && notebookValid(data)));
 }
 function workbenchData() {
   if(state.workbench!==undefined && !workbenchValid(state.workbench,state.dailyTasks||[]))throw Error('工作台数据暂时无法安全读取，未修改原始记录');
@@ -126,7 +127,7 @@ function saveWorkbenchTask({id=null,name,projectId=null,priority='normal',dueDat
     if(projectId&&!data.projects.some(p=>p.id===projectId&&p.status!=='deleted'))throw Error('项目已不存在');
     const existing=id&&data.tasks.find(t=>t.id===id&&t.status!=='deleted');if(id&&!existing)throw Error('任务已不存在');
     if(!existing&&!projectId)throw Error('新任务必须属于一个项目');
-    if(projectId&&!wbProjectGroups(projectId).length)throw Error('请先新增分组');
+    if(!existing&&projectId&&!wbProjectGroups(projectId).length)throw Error('请先新增分组');
     if(groupId!==undefined&&!wbProjectGroups(projectId).some(g=>g.id===groupId))throw Error('请选择本项目的有效分组');
     const at=new Date().toISOString();
     if(existing) {

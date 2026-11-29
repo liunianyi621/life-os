@@ -4,6 +4,17 @@
   "version": "0.1.0",
   "type": "commonjs",
   "scripts": {
-    "build": "node scripts/build-output.js"
+    "build": "node scripts/build-output.js",
+    "build:notebook": "node scripts/build-notebook.js"
+  },
+  "devDependencies": {
+    "esbuild": "0.28.2",
+    "prosemirror-commands": "1.7.2",
+    "prosemirror-history": "1.5.2",
+    "prosemirror-keymap": "1.2.3",
+    "prosemirror-model": "1.25.13",
+    "prosemirror-schema-list": "1.6.1",
+    "prosemirror-state": "1.4.4",
+    "prosemirror-view": "1.44.0"
   }
 }
