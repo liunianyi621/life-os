@@ -112,7 +112,7 @@
     }
 
     function taskTimelineDropSlots() {
-      return Array.from(document.querySelectorAll("[data-task-timeline-slot]"));
+      return Array.from(document.querySelectorAll("[data-task-timeline-slot], [data-habit-timeline-hour]"));
     }
 
     function taskTimelineSlotAt(x, y) {
@@ -140,6 +140,9 @@
         });
         drag.orderTarget = target?.dataset.dailyTaskRow || target?.dataset.habitRow || null;
         drag.orderAfter = target ? y > target.getBoundingClientRect().top + target.offsetHeight / 2 : false;
+        const timelineSlot = drag.sourceType === "HABIT_ORDER" ? taskTimelineSlotAt(x, y) : null;
+        drag.timelineHour = timelineSlot?.dataset.habitTimelineHour ?? null;
+        taskTimelineDropSlots().forEach(item => item.classList.toggle("task-hour-slot-drop-active", item === timelineSlot));
         if (target && drag.orderTarget !== drag.sourceId) target.classList.add(drag.orderAfter ? "habit-order-after" : "habit-order-before");
         return;
       }
@@ -413,7 +416,8 @@
       if (["HABIT_ORDER", "DAILY_TASK_ORDER"].includes(drag.sourceType)) {
         updateHabitDropState(drag, event.clientX, event.clientY);
         clearHabitDrag();
-        if (drag.dragging && !cancelled && drag.orderTarget) (drag.sourceType === "DAILY_TASK_ORDER" ? reorderDailyTask : reorderHabit)(drag.sourceId, drag.orderTarget, drag.orderAfter);
+        if (drag.dragging && !cancelled && drag.timelineHour !== null && drag.sourceType === "HABIT_ORDER") scheduleHabitOnTimeline(drag.sourceId, dateKey(), Number(drag.timelineHour));
+        else if (drag.dragging && !cancelled && drag.orderTarget) (drag.sourceType === "DAILY_TASK_ORDER" ? reorderDailyTask : reorderHabit)(drag.sourceId, drag.orderTarget, drag.orderAfter);
         window.setTimeout(() => { suppressNextCardTap = false; }, 220);
         return;
       }
@@ -440,7 +444,8 @@
         if (wasDragging && event.cancelable) event.preventDefault();
         updateHabitDropState(drag, touch.clientX, touch.clientY);
         clearHabitDrag();
-        if (wasDragging && !cancelled && drag.orderTarget) (drag.sourceType === "DAILY_TASK_ORDER" ? reorderDailyTask : reorderHabit)(drag.sourceId, drag.orderTarget, drag.orderAfter);
+        if (wasDragging && !cancelled && drag.timelineHour !== null && drag.sourceType === "HABIT_ORDER") scheduleHabitOnTimeline(drag.sourceId, dateKey(), Number(drag.timelineHour));
+        else if (wasDragging && !cancelled && drag.orderTarget) (drag.sourceType === "DAILY_TASK_ORDER" ? reorderDailyTask : reorderHabit)(drag.sourceId, drag.orderTarget, drag.orderAfter);
         window.setTimeout(() => { suppressNextCardTap = false; }, 220);
         return;
       }

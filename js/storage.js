@@ -109,6 +109,7 @@
       habits: [],
       currentFocus: null,
       scheduledHabitIdsByDate: {},
+      habitTimelineSchedulesByDate: {},
       habitCompletions: {},
       habitFailures: {},
       taskAutoFailures: {},
@@ -843,6 +844,7 @@
           completions: saved.completions && typeof saved.completions === "object" ? saved.completions : {},
           taskResults: saved.taskResults && typeof saved.taskResults === "object" ? saved.taskResults : {},
           scheduledHabitIdsByDate: saved.scheduledHabitIdsByDate && typeof saved.scheduledHabitIdsByDate === "object" ? saved.scheduledHabitIdsByDate : {},
+          habitTimelineSchedulesByDate: saved.habitTimelineSchedulesByDate && typeof saved.habitTimelineSchedulesByDate === "object" ? saved.habitTimelineSchedulesByDate : {},
           habitCompletions: saved.habitCompletions && typeof saved.habitCompletions === "object" ? saved.habitCompletions : {},
           habitFailures: saved.habitFailures && typeof saved.habitFailures === "object" ? saved.habitFailures : {},
           taskAutoFailures: saved.taskAutoFailures && typeof saved.taskAutoFailures === "object" ? saved.taskAutoFailures : {}
@@ -1095,6 +1097,7 @@
             completions: state.completions || {},
             taskResults: state.taskResults || {},
             scheduledHabitIdsByDate: state.scheduledHabitIdsByDate || {},
+            habitTimelineSchedulesByDate: state.habitTimelineSchedulesByDate || {},
             habitCompletions: state.habitCompletions || {},
             habitFailures: state.habitFailures || {},
             taskAutoFailures: state.taskAutoFailures || {},

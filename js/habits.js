@@ -141,6 +141,27 @@
       return new Set(Array.isArray(ids) ? ids.map(id => String(id)).filter(Boolean) : []);
     }
 
+    function habitTimelineEntries(day = dateKey(), hour = null) {
+      const entries = Array.isArray(state.habitTimelineSchedulesByDate?.[scheduledHabitDateKey(day)])
+        ? state.habitTimelineSchedulesByDate[scheduledHabitDateKey(day)] : [];
+      return entries.filter(entry => Number.isInteger(entry?.hour) && (hour === null || entry.hour === hour));
+    }
+
+    function scheduleHabitOnTimeline(habitId, day, hour) {
+      const habit = state.habits.find(item => item.id === String(habitId));
+      const range = state.dayModes?.sprintRanges?.[day];
+      if (!habit || day !== dateKey() || dayMode() !== "sprint" || !habitActiveOnDate(habit, day)
+        || !sprintRangeValid(range) || !Number.isInteger(hour) || hour < range.startHour || hour >= range.endHour) return false;
+      const before = JSON.stringify(state);
+      state.habitTimelineSchedulesByDate ||= {};
+      const entries = habitTimelineEntries(day);
+      state.habitTimelineSchedulesByDate[day] = [...entries, {
+        id: createId("habit-schedule"), habitId: habit.id, habitName: habit.name, hour,
+        createdAt: new Date().toISOString()
+      }];
+      return saveTaskAction(before);
+    }
+
     function habitScheduledAsTaskOnDate(habitId, day = dateKey()) {
       return scheduledHabitIdsForDate(day).has(String(habitId));
     }

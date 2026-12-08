@@ -18,6 +18,7 @@
         if (key === "settings" && !(key in data)) continue; // Version 1 backups predate Settings.
         if (key === "currentFocus" && !(key in data)) continue;
         if (key === "dailyTasks" && !(key in data)) continue;
+        if (key === "habitTimelineSchedulesByDate" && !(key in data)) continue;
         if (!(key in data)) invalid();
         if (Array.isArray(value) && !Array.isArray(data[key])) invalid();
         if (backupObject(value) && !backupObject(data[key])) invalid();
@@ -117,10 +118,17 @@
         if (["best", "mistake", "priority"].some(key => review[key] != null && typeof review[key] !== "string")) invalid();
       }
       if (Object.values(data.scheduledHabitIdsByDate).some(ids => !Array.isArray(ids) || ids.some(id => typeof id !== "string"))) invalid();
+      if (data.habitTimelineSchedulesByDate !== undefined && Object.entries(data.habitTimelineSchedulesByDate).some(([day, entries]) =>
+        !/^\d{4}-\d{2}-\d{2}$/.test(day) || dateKey(dateFromKey(day)) !== day || !Array.isArray(entries)
+        || entries.some(entry => !backupObject(entry) || typeof entry.id !== "string" || !entry.id
+          || typeof entry.habitId !== "string" || !entry.habitId || !Number.isInteger(entry.hour) || entry.hour < 0 || entry.hour > 23
+          || typeof entry.createdAt !== "string" || !Number.isFinite(Date.parse(entry.createdAt)))
+        || new Set(entries.map(entry => entry?.id)).size !== entries.length)) invalid();
       const candidate = JSON.parse(JSON.stringify(data));
       candidate.settings = normalizeSettings(candidate.settings);
       candidate.currentFocus = normalizeFocusSession(candidate.currentFocus);
       candidate.dailyTasks = candidate.dailyTasks || [];
+      candidate.habitTimelineSchedulesByDate ||= {};
       return candidate;
     }
 
