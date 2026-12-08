@@ -71,6 +71,53 @@ test('Habit timeline drops reject dates, hours outside range and vacation mode',
  assert.equal(run("scheduleHabitOnTimeline('room',dateKey(),10)"),false);
  assert.equal(run("habitTimelineEntries(dateKey()).length"),0);
 });
+test('Timeline scheduling renders immediately and keeps ten independent habits in one hour',()=>{
+ const {run}=runtime();
+ run("state.habits=Array.from({length:10},(_,i)=>({id:'h'+i,name:'习惯'+i,coins:10,createdDate:dateKey()}));saveDayModes(dateKey(),dateKey(),'sprint');saveSprintRange(10,12);let timelineRenders=0;render=()=>timelineRenders++");
+ for(let i=0;i<10;i++)assert.equal(run(`scheduleHabitOnTimeline('h${i}',dateKey(),10)`),true);
+ assert.equal(run("habitTimelineEntries(dateKey(),10).length"),10);
+ assert.equal(run("new Set(habitTimelineEntries(dateKey(),10).map(entry=>entry.id)).size"),10);
+ assert.equal(run("habitTimelineEntries(dateKey(),10).map(entry=>entry.order).join(',')"),'0,1,2,3,4,5,6,7,8,9');
+ assert.equal(run('timelineRenders'),10);
+ assert.equal(run('state.coins'),1000);assert.equal(run('state.history.length'),0);
+});
+test('Sprint timeline renders one interactive row per scheduled identity with an hour count',()=>{
+ const {run,context}=runtime();const list={innerHTML:'',querySelector:()=>null};
+ context.escapeAttr=value=>String(value);context.escapeHtml=value=>String(value);
+ context.document={activeElement:null,addEventListener(){},getElementById:()=>list};
+ vm.runInContext(fs.readFileSync(path.join(__dirname,'../js/ui/day-modes.js'),'utf8'),context);
+ run("state.habits=Array.from({length:10},(_,i)=>({id:'h'+i,name:'习惯'+i,coins:10,createdDate:dateKey()}));saveDayModes(dateKey(),dateKey(),'sprint');saveSprintRange(10,12);for(let i=0;i<10;i++)scheduleHabitOnTimeline('h'+i,dateKey(),10);renderSprintHours([])");
+ assert.equal((list.innerHTML.match(/data-scheduled-habit-row=/g)||[]).length,10);
+ assert.equal((list.innerHTML.match(/data-habit-timeline-handle=/g)||[]).length,10);
+ assert.equal((list.innerHTML.match(/data-complete-timeline-habit=/g)||[]).length,10);
+ assert.match(list.innerHTML,/10 个习惯/);
+ assert.match(list.innerHTML,/data-delete-timeline-habit=/);
+});
+test('Timeline records support independent completion, reorder, move, delete and reload',()=>{
+ const {run}=runtime();
+ run("state.habits=[{id:'a',name:'收拾房间',coins:10,createdDate:dateKey()},{id:'b',name:'网盘',coins:10,createdDate:dateKey()},{id:'c',name:'洗衣服',coins:10,createdDate:dateKey()}];saveDayModes(dateKey(),dateKey(),'sprint');saveSprintRange(10,12);scheduleHabitOnTimeline('a',dateKey(),10);scheduleHabitOnTimeline('b',dateKey(),10);scheduleHabitOnTimeline('c',dateKey(),10);const ids=habitTimelineEntries(dateKey(),10).map(entry=>entry.id)");
+ assert.equal(run("toggleHabitTimelineSchedule(ids[1])"),true);
+ assert.equal(run("habitTimelineEntries(dateKey(),10).map(entry=>entry.completed?'1':'0').join('')"),'010');
+ assert.equal(run("reorderHabitTimelineSchedule(ids[2],dateKey(),ids[0],false)"),true);
+ assert.equal(run("habitTimelineEntries(dateKey(),10).map(entry=>entry.habitId).join(',')"),'c,a,b');
+ assert.equal(run("moveHabitTimelineSchedule(ids[1],dateKey(),11)"),true);
+ assert.equal(run("habitTimelineEntries(dateKey(),10).map(entry=>entry.habitId).join(',')"),'c,a');
+ assert.equal(run("habitTimelineEntries(dateKey(),11).map(entry=>entry.habitId).join(',')"),'b');
+ assert.equal(run("deleteHabitTimelineSchedule(ids[2])"),true);
+ assert.equal(run("habitTimelineEntries(dateKey(),10).map(entry=>entry.habitId).join(',')"),'a');
+ run('state=loadState()');
+ assert.equal(run("habitTimelineEntries(dateKey(),10).map(entry=>entry.habitId).join(',')"),'a');
+ assert.equal(run("habitTimelineEntries(dateKey(),11)[0].completed"),true);
+ assert.equal(run('state.habits.map(habit=>habit.id).join(",")'),'a,b,c');
+ assert.equal(run('state.coins'),1000);assert.equal(run('state.history.length'),0);
+});
+test('Timeline persistence failure rolls back schedule edits without touching habits or coins',()=>{
+ const {run,context}=runtime();
+ run("state.habits=[{id:'a',name:'收拾房间',coins:10,createdDate:dateKey()}];saveDayModes(dateKey(),dateKey(),'sprint');saveSprintRange(10,12);scheduleHabitOnTimeline('a',dateKey(),10);const before=JSON.stringify(state)");
+ context.localStorage.setItem=()=>{throw Error('quota')};
+ assert.equal(run("toggleHabitTimelineSchedule(habitTimelineEntries(dateKey())[0].id)"),false);
+ assert.equal(run('JSON.stringify(state)'),run('before'));
+});
 test('Legacy backups without habit timeline records still restore unchanged',()=>{
  const {run}=runtime();
  run("const backup=createLifeOSBackup();delete backup.data.habitTimelineSchedulesByDate;restoreLifeOSBackup(backup)");

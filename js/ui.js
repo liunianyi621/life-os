@@ -2,6 +2,7 @@
     let activeCalendarMonthSwipe = null;
     let activeCalendarEventPress = null;
     let activeHabitDrag = null;
+    let activeTimelineSwipe = null;
     let habitTouchListenersInstalled = false;
     let suppressCalendarEventTap = false;
     let suppressCalendarDateTap = false;
@@ -131,16 +132,17 @@
     }
 
     function updateHabitDropState(drag, x, y) {
-      if (["HABIT_ORDER", "DAILY_TASK_ORDER"].includes(drag.sourceType)) {
-        const rows = Array.from(document.querySelectorAll(drag.sourceType === "DAILY_TASK_ORDER" ? "[data-daily-task-row]" : "[data-habit-row]"));
+      if (["HABIT_ORDER", "DAILY_TASK_ORDER", "TIMELINE_HABIT_ORDER"].includes(drag.sourceType)) {
+        const timelineOrder = drag.sourceType === "TIMELINE_HABIT_ORDER";
+        const rows = Array.from(document.querySelectorAll(timelineOrder ? "[data-scheduled-habit-row]" : drag.sourceType === "DAILY_TASK_ORDER" ? "[data-daily-task-row]" : "[data-habit-row]"));
         rows.forEach(row => row.classList.remove("habit-order-before", "habit-order-after"));
         const target = rows.find(row => {
           const rect = row.getBoundingClientRect();
           return x >= rect.left && x <= rect.right && y >= rect.top && y <= rect.bottom;
         });
-        drag.orderTarget = target?.dataset.dailyTaskRow || target?.dataset.habitRow || null;
+        drag.orderTarget = target?.dataset.scheduledHabitRow || target?.dataset.dailyTaskRow || target?.dataset.habitRow || null;
         drag.orderAfter = target ? y > target.getBoundingClientRect().top + target.offsetHeight / 2 : false;
-        const timelineSlot = drag.sourceType === "HABIT_ORDER" ? taskTimelineSlotAt(x, y) : null;
+        const timelineSlot = ["HABIT_ORDER", "TIMELINE_HABIT_ORDER"].includes(drag.sourceType) ? taskTimelineSlotAt(x, y) : null;
         drag.timelineHour = timelineSlot?.dataset.habitTimelineHour ?? null;
         taskTimelineDropSlots().forEach(item => item.classList.toggle("task-hour-slot-drop-active", item === timelineSlot));
         if (target && drag.orderTarget !== drag.sourceId) target.classList.add(drag.orderAfter ? "habit-order-after" : "habit-order-before");
@@ -161,6 +163,13 @@
     }
 
     function habitDragTargetFromEvent(event) {
+      const timelineHandle = event.target.closest?.("[data-habit-timeline-handle]");
+      if (timelineHandle) {
+        const row = timelineHandle.closest("[data-scheduled-habit-row]");
+        const entry = habitTimelineEntries(dateKey()).find(item => item.id === timelineHandle.dataset.habitTimelineHandle);
+        const habit = entry && state.habits.find(item => item.id === entry.habitId);
+        return entry && row ? { row, card: timelineHandle, sourceType: "TIMELINE_HABIT_ORDER", sourceId: entry.id, sourceName: habit?.name || entry.habitName || "已删除习惯", entry } : null;
+      }
       const taskHandle = event.target.closest?.("[data-daily-task-handle]");
       if (taskHandle) {
         const task = pendingDailyTasks().find(item => item.id === taskHandle.dataset.dailyTaskHandle);
@@ -259,6 +268,24 @@
       lock.scrollTarget.scrollTop = lock.scrollTop;
     }
 
+    function autoScrollHabitDrag(drag, y) {
+      const lock = drag?.scrollLock;
+      if (!lock || !drag.dragging) return;
+      const height = window.innerHeight || document.documentElement.clientHeight;
+      const edge = 54;
+      const distance = y < edge ? y - edge : y > height - edge ? y - (height - edge) : 0;
+      if (!distance || Date.now() - (drag.lastAutoScrollAt || 0) < 28) return;
+      drag.lastAutoScrollAt = Date.now();
+      const delta = Math.sign(distance) * Math.min(14, Math.max(4, Math.round(Math.abs(distance) / edge * 14)));
+      if (lock.isDocumentScroll) {
+        window.scrollTo(0, lock.scrollTop + delta);
+        lock.scrollTop = window.scrollY;
+      } else {
+        lock.scrollTarget.scrollTop += delta;
+        lock.scrollTop = lock.scrollTarget.scrollTop;
+      }
+    }
+
     function restoreHabitDragScroll(drag) {
       const lock = drag?.scrollLock;
       if (!lock) return;
@@ -284,7 +311,7 @@
       const preview = document.createElement("div");
       preview.className = "habit-drag-preview";
       preview.setAttribute("aria-hidden", "true");
-      preview.innerHTML = ["HABIT_ORDER", "DAILY_TASK_ORDER"].includes(drag.sourceType) ? "<strong></strong>" : "<strong></strong><span>安排到今日任务</span>";
+      preview.innerHTML = ["HABIT_ORDER", "DAILY_TASK_ORDER", "TIMELINE_HABIT_ORDER"].includes(drag.sourceType) ? "<strong></strong>" : "<strong></strong><span>安排到今日任务</span>";
       preview.querySelector("strong").textContent = drag.sourceName;
       document.body.appendChild(preview);
       drag.preview = preview;
@@ -324,7 +351,7 @@
       dropZone?.classList.remove("habit-drop-available", "habit-drop-active");
       taskTimelineDropSlots().forEach(slot => slot.classList.remove("task-hour-slot-drop-active"));
       document.querySelectorAll(".habit-order-before, .habit-order-after").forEach(row => row.classList.remove("habit-order-before", "habit-order-after"));
-      if (drag.dragging && !["HABIT_ORDER", "DAILY_TASK_ORDER"].includes(drag.sourceType)) renderTasks();
+      if (drag.dragging && !["HABIT_ORDER", "DAILY_TASK_ORDER", "TIMELINE_HABIT_ORDER"].includes(drag.sourceType)) renderTasks();
       return drag;
     }
 
@@ -359,6 +386,7 @@
       }
       if (!drag.dragging) return;
       if (event.cancelable) event.preventDefault();
+      autoScrollHabitDrag(drag, event.clientY);
       positionHabitDragPreview(drag, event.clientX, event.clientY);
       updateHabitDropState(drag, event.clientX, event.clientY);
     }
@@ -402,6 +430,7 @@
 
       if (event.cancelable) event.preventDefault();
       event.stopPropagation();
+      autoScrollHabitDrag(drag, touch.clientY);
       holdHabitDragScroll(drag);
       positionHabitDragPreview(drag, touch.clientX, touch.clientY);
       updateHabitDropState(drag, touch.clientX, touch.clientY);
@@ -413,10 +442,11 @@
       if (!activeHabitDrag || activeHabitDrag.inputMode !== "pointer") return;
       if (event.pointerId !== activeHabitDrag.pointerId) return;
       const drag = activeHabitDrag;
-      if (["HABIT_ORDER", "DAILY_TASK_ORDER"].includes(drag.sourceType)) {
+      if (["HABIT_ORDER", "DAILY_TASK_ORDER", "TIMELINE_HABIT_ORDER"].includes(drag.sourceType)) {
         updateHabitDropState(drag, event.clientX, event.clientY);
         clearHabitDrag();
         if (drag.dragging && !cancelled && drag.timelineHour !== null && drag.sourceType === "HABIT_ORDER") scheduleHabitOnTimeline(drag.sourceId, dateKey(), Number(drag.timelineHour));
+        else if (drag.dragging && !cancelled && drag.timelineHour !== null && drag.sourceType === "TIMELINE_HABIT_ORDER") moveHabitTimelineSchedule(drag.sourceId, dateKey(), Number(drag.timelineHour), drag.orderTarget, drag.orderAfter);
         else if (drag.dragging && !cancelled && drag.orderTarget) (drag.sourceType === "DAILY_TASK_ORDER" ? reorderDailyTask : reorderHabit)(drag.sourceId, drag.orderTarget, drag.orderAfter);
         window.setTimeout(() => { suppressNextCardTap = false; }, 220);
         return;
@@ -440,11 +470,12 @@
       drag.lastX = touch.clientX;
       drag.lastY = touch.clientY;
       const wasDragging = drag.phase === "dragging";
-      if (["HABIT_ORDER", "DAILY_TASK_ORDER"].includes(drag.sourceType)) {
+      if (["HABIT_ORDER", "DAILY_TASK_ORDER", "TIMELINE_HABIT_ORDER"].includes(drag.sourceType)) {
         if (wasDragging && event.cancelable) event.preventDefault();
         updateHabitDropState(drag, touch.clientX, touch.clientY);
         clearHabitDrag();
         if (wasDragging && !cancelled && drag.timelineHour !== null && drag.sourceType === "HABIT_ORDER") scheduleHabitOnTimeline(drag.sourceId, dateKey(), Number(drag.timelineHour));
+        else if (wasDragging && !cancelled && drag.timelineHour !== null && drag.sourceType === "TIMELINE_HABIT_ORDER") moveHabitTimelineSchedule(drag.sourceId, dateKey(), Number(drag.timelineHour), drag.orderTarget, drag.orderAfter);
         else if (wasDragging && !cancelled && drag.orderTarget) (drag.sourceType === "DAILY_TASK_ORDER" ? reorderDailyTask : reorderHabit)(drag.sourceId, drag.orderTarget, drag.orderAfter);
         window.setTimeout(() => { suppressNextCardTap = false; }, 220);
         return;
@@ -534,6 +565,45 @@
           suppressNextCardTap = false;
         }, 0);
       }
+    }
+
+    function beginTimelineScheduleSwipe(event) {
+      if (event.button !== undefined && event.button !== 0) return;
+      if (event.target.closest?.("button, input, textarea, select, a")) return;
+      const row = event.target.closest?.("[data-scheduled-habit-row]");
+      if (!row) return;
+      document.querySelectorAll("[data-scheduled-habit-row].is-swiped").forEach(item => {
+        if (item !== row) item.classList.remove("is-swiped");
+      });
+      const startOffset = row.classList.contains("is-swiped") ? -68 : 0;
+      activeTimelineSwipe = { row, pointerId: event.pointerId, startX: event.clientX, startY: event.clientY, startOffset, offset: startOffset, active: false };
+      row.setPointerCapture?.(event.pointerId);
+    }
+
+    function moveTimelineScheduleSwipe(event) {
+      const swipe = activeTimelineSwipe;
+      if (!swipe || swipe.pointerId !== event.pointerId) return;
+      const dx = event.clientX - swipe.startX;
+      const dy = event.clientY - swipe.startY;
+      if (!swipe.active && Math.abs(dx) > 9 && Math.abs(dx) > Math.abs(dy) * 1.2) {
+        swipe.active = true;
+        swipe.row.classList.add("is-swiping");
+      }
+      if (!swipe.active) return;
+      if (event.cancelable) event.preventDefault();
+      swipe.offset = Math.max(-68, Math.min(0, swipe.startOffset + dx));
+      swipe.row.style.setProperty("--timeline-swipe-offset", `${swipe.offset}px`);
+    }
+
+    function endTimelineScheduleSwipe(event, cancelled = false) {
+      const swipe = activeTimelineSwipe;
+      if (!swipe || (event.pointerId !== undefined && swipe.pointerId !== event.pointerId)) return;
+      activeTimelineSwipe = null;
+      swipe.row.classList.remove("is-swiping");
+      if (!swipe.active) return;
+      const open = !cancelled && swipe.offset <= -34;
+      swipe.row.classList.toggle("is-swiped", open);
+      swipe.row.style.removeProperty("--timeline-swipe-offset");
     }
 
     function triggerReviewLongPress(press) {
@@ -1328,18 +1398,22 @@
 
     document.addEventListener("touchstart", beginHabitTouchDrag, HABIT_TOUCH_LISTENER_OPTIONS);
     document.addEventListener("pointerdown", beginHabitPointerDrag);
+    document.addEventListener("pointerdown", beginTimelineScheduleSwipe);
     document.addEventListener("pointerdown", beginSwipe);
     document.addEventListener("pointerdown", beginReviewPress);
     document.addEventListener("pointerdown", beginHeatmapPress);
     document.addEventListener("pointerdown", beginCalendarMonthSwipe);
     document.addEventListener("pointerdown", beginCalendarEventPress);
     document.addEventListener("pointermove", moveHabitPointerDrag, { passive: false });
+    document.addEventListener("pointermove", moveTimelineScheduleSwipe, { passive: false });
     document.addEventListener("pointermove", moveSwipe, { passive: false });
     document.addEventListener("pointermove", moveReviewPress, { passive: false });
     document.addEventListener("pointermove", moveHeatmapPress, { passive: false });
     document.addEventListener("pointermove", moveCalendarMonthSwipe, { passive: true });
     document.addEventListener("pointermove", moveCalendarEventPress, { passive: true });
     document.addEventListener("pointerup", endHabitPointerDrag);
+    document.addEventListener("pointerup", endTimelineScheduleSwipe);
+    document.addEventListener("pointercancel", event => endTimelineScheduleSwipe(event, true));
     document.addEventListener("pointerup", endSwipe);
     document.addEventListener("pointerup", endReviewPress);
     document.addEventListener("pointerup", endHeatmapPress);
@@ -1405,6 +1479,8 @@
       const deleteTaskButton = event.target.closest("[data-delete-task]");
       const deletePriorityButton = event.target.closest("[data-delete-priority]");
       const deleteHabitButton = event.target.closest("[data-delete-habit]");
+      const deleteTimelineHabitButton = event.target.closest("[data-delete-timeline-habit]");
+      const completeTimelineHabitButton = event.target.closest("[data-complete-timeline-habit]");
       const deleteNoteButton = event.target.closest("[data-delete-note]");
       const deleteRewardButton = event.target.closest("[data-delete-reward]");
       const calendarTodayButton = event.target.closest("[data-calendar-today]");
@@ -1425,6 +1501,14 @@
       }
       if (deleteDayRecordButton) {
         deleteDayRecord(deleteDayRecordButton.dataset.deleteDayRecord);
+        return;
+      }
+      if (deleteTimelineHabitButton) {
+        deleteHabitTimelineSchedule(deleteTimelineHabitButton.dataset.deleteTimelineHabit, dateKey());
+        return;
+      }
+      if (completeTimelineHabitButton) {
+        toggleHabitTimelineSchedule(completeTimelineHabitButton.dataset.completeTimelineHabit, dateKey());
         return;
       }
       if (correctDayRecordButton) {
@@ -1813,16 +1897,16 @@
     });
 
     document.addEventListener("selectstart", event => {
-      if (event.target.closest?.("[data-habit-card], [data-reschedule-task], [data-habit-handle], [data-daily-task-handle]")) event.preventDefault();
+      if (event.target.closest?.("[data-habit-card], [data-reschedule-task], [data-habit-handle], [data-daily-task-handle], [data-habit-timeline-handle]")) event.preventDefault();
     });
     document.addEventListener("selectionchange", () => {
       if (activeHabitDrag?.phase === "dragging") document.getSelection?.()?.removeAllRanges();
     });
     document.addEventListener("contextmenu", event => {
-      if (event.target.closest?.("[data-habit-card], [data-reschedule-task], [data-habit-handle], [data-daily-task-handle]")) event.preventDefault();
+      if (event.target.closest?.("[data-habit-card], [data-reschedule-task], [data-habit-handle], [data-daily-task-handle], [data-habit-timeline-handle]")) event.preventDefault();
     });
     document.addEventListener("dragstart", event => {
-      if (event.target.closest?.("[data-habit-card], [data-reschedule-task], [data-habit-handle], [data-daily-task-handle]")) event.preventDefault();
+      if (event.target.closest?.("[data-habit-card], [data-reschedule-task], [data-habit-handle], [data-daily-task-handle], [data-habit-timeline-handle]")) event.preventDefault();
     });
 
     installSheetViewportSync();

@@ -144,7 +144,17 @@
     function habitTimelineEntries(day = dateKey(), hour = null) {
       const entries = Array.isArray(state.habitTimelineSchedulesByDate?.[scheduledHabitDateKey(day)])
         ? state.habitTimelineSchedulesByDate[scheduledHabitDateKey(day)] : [];
-      return entries.filter(entry => Number.isInteger(entry?.hour) && (hour === null || entry.hour === hour));
+      return entries.map((entry, index) => ({ entry, index }))
+        .filter(({ entry }) => Number.isInteger(entry?.hour) && (hour === null || entry.hour === hour))
+        .sort((a, b) => (Number.isFinite(a.entry.order) ? a.entry.order : a.index)
+          - (Number.isFinite(b.entry.order) ? b.entry.order : b.index))
+        .map(({ entry }) => entry);
+    }
+
+    function saveHabitTimelineChange(day, before) {
+      if (!saveTaskAction(before)) return false;
+      render();
+      return true;
     }
 
     function scheduleHabitOnTimeline(habitId, day, hour) {
@@ -155,11 +165,87 @@
       const before = JSON.stringify(state);
       state.habitTimelineSchedulesByDate ||= {};
       const entries = habitTimelineEntries(day);
+      const order = entries.filter(entry => entry.hour === hour).length;
       state.habitTimelineSchedulesByDate[day] = [...entries, {
-        id: createId("habit-schedule"), habitId: habit.id, habitName: habit.name, hour,
+        id: createId("habit-schedule"), habitId: habit.id, habitName: habit.name, hour, order, completed: false,
         createdAt: new Date().toISOString()
       }];
-      return saveTaskAction(before);
+      return saveHabitTimelineChange(day, before);
+    }
+
+    function normalizeHabitTimelineOrder(entries, hours) {
+      const nextOrder = new Map();
+      return entries.map(entry => {
+        if (!hours.has(entry.hour)) return entry;
+        const order = nextOrder.get(entry.hour) || 0;
+        nextOrder.set(entry.hour, order + 1);
+        return { ...entry, order };
+      });
+    }
+
+    function moveHabitTimelineSchedule(scheduleId, day, hour, targetId = null, after = false) {
+      const scheduledDay = scheduledHabitDateKey(day);
+      const range = state.dayModes?.sprintRanges?.[scheduledDay];
+      if (scheduledDay !== dateKey() || dayMode() !== "sprint" || !sprintRangeValid(range)
+        || !Number.isInteger(hour) || hour < range.startHour || hour >= range.endHour) return false;
+      const entries = habitTimelineEntries(scheduledDay).slice();
+      const sourceIndex = entries.findIndex(entry => entry.id === String(scheduleId));
+      if (sourceIndex < 0) return false;
+      if (targetId && String(targetId) === String(scheduleId) && entries[sourceIndex].hour === hour) return false;
+      const [source] = entries.splice(sourceIndex, 1);
+      const targetIndex = targetId ? entries.findIndex(entry => entry.id === String(targetId) && entry.hour === hour) : -1;
+      const insertionIndex = targetIndex >= 0 ? targetIndex + (after ? 1 : 0)
+        : entries.filter(entry => entry.hour === hour).length;
+      const targetEntries = entries.filter(entry => entry.hour === hour);
+      const beforeTarget = targetEntries[insertionIndex] || null;
+      const absoluteIndex = beforeTarget ? entries.indexOf(beforeTarget) : entries.length;
+      const moved = { ...source, hour };
+      entries.splice(absoluteIndex, 0, moved);
+      const before = JSON.stringify(state);
+      state.habitTimelineSchedulesByDate[scheduledDay] = normalizeHabitTimelineOrder(entries, new Set([source.hour, hour]));
+      return saveHabitTimelineChange(scheduledDay, before);
+    }
+
+    function reorderHabitTimelineSchedule(scheduleId, day, targetId, after = false) {
+      const scheduledDay = scheduledHabitDateKey(day);
+      if (scheduledDay !== dateKey() || dayMode() !== "sprint") return false;
+      const entries = habitTimelineEntries(scheduledDay).slice();
+      const source = entries.find(entry => entry.id === String(scheduleId));
+      const target = entries.find(entry => entry.id === String(targetId));
+      if (!source || !target || source.id === target.id || source.hour !== target.hour) return false;
+      const sameHour = entries.filter(entry => entry.hour === source.hour && entry.id !== source.id);
+      const targetIndex = sameHour.findIndex(entry => entry.id === target.id);
+      sameHour.splice(targetIndex + (after ? 1 : 0), 0, source);
+      let cursor = 0;
+      const reordered = entries.map(entry => entry.hour === source.hour ? { ...sameHour[cursor++], order: cursor - 1 } : entry);
+      const before = JSON.stringify(state);
+      state.habitTimelineSchedulesByDate[scheduledDay] = reordered;
+      return saveHabitTimelineChange(scheduledDay, before);
+    }
+
+    function toggleHabitTimelineSchedule(scheduleId, day = dateKey()) {
+      const scheduledDay = scheduledHabitDateKey(day);
+      if (scheduledDay !== dateKey()) return false;
+      const entries = habitTimelineEntries(scheduledDay);
+      if (!entries.some(entry => entry.id === String(scheduleId))) return false;
+      const before = JSON.stringify(state);
+      state.habitTimelineSchedulesByDate[scheduledDay] = entries.map(entry => entry.id === String(scheduleId)
+        ? { ...entry, completed: !entry.completed, completedAt: entry.completed ? null : new Date().toISOString() }
+        : entry);
+      return saveHabitTimelineChange(scheduledDay, before);
+    }
+
+    function deleteHabitTimelineSchedule(scheduleId, day = dateKey()) {
+      const scheduledDay = scheduledHabitDateKey(day);
+      if (scheduledDay !== dateKey()) return false;
+      const entries = habitTimelineEntries(scheduledDay);
+      if (!entries.some(entry => entry.id === String(scheduleId))) return false;
+      const before = JSON.stringify(state);
+      state.habitTimelineSchedulesByDate[scheduledDay] = normalizeHabitTimelineOrder(
+        entries.filter(entry => entry.id !== String(scheduleId)), new Set(entries.map(entry => entry.hour))
+      );
+      if (!state.habitTimelineSchedulesByDate[scheduledDay].length) delete state.habitTimelineSchedulesByDate[scheduledDay];
+      return saveHabitTimelineChange(scheduledDay, before);
     }
 
     function habitScheduledAsTaskOnDate(habitId, day = dateKey()) {
