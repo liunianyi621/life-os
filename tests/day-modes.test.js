@@ -48,18 +48,19 @@ test('Vacation exempts habits and priorities and pauses the streak across days',
  assert.equal(run('currentStreak()'),1);run("completeHabit('n')");assert.equal(run('currentStreak()'),2);
  assert.equal(run('state.coins'),1020);assert.equal(run("state.history.filter(e=>e.date==='2026-10-19').length"),0);
 });
-test('Habits can be scheduled repeatedly into one sprint hour without task or coin settlement',()=>{
+test('A habit can be scheduled once per day, while multiple habits share one sprint hour',()=>{
  const {run}=runtime();
  run("state.habits=[{id:'room',name:'收拾房间',coins:10,createdDate:dateKey()},{id:'drive',name:'网盘',coins:5,createdDate:dateKey()}];saveDayModes(dateKey(),dateKey(),'sprint');saveSprintRange(10,12)");
  assert.equal(run("scheduleHabitOnTimeline('room',dateKey(),10)"),true);
  assert.equal(run("scheduleHabitOnTimeline('drive',dateKey(),10)"),true);
- assert.equal(run("scheduleHabitOnTimeline('room',dateKey(),10)"),true);
- assert.equal(run("scheduleHabitOnTimeline('room',dateKey(),11)"),true);
- assert.equal(run("habitTimelineEntries(dateKey(),10).map(e=>e.habitName).join(',')"),'收拾房间,网盘,收拾房间');
- assert.equal(run("habitTimelineEntries(dateKey(),11).length"),1);
+ assert.equal(run("scheduleHabitOnTimeline('room',dateKey(),10)"),false);
+ assert.equal(run("scheduleHabitOnTimeline('room',dateKey(),11)"),false);
+ assert.equal(run("habitTimelineEntries(dateKey(),10).map(e=>e.habitName).join(',')"),'收拾房间,网盘');
+ assert.equal(run("habitTimelineEntries(dateKey(),11).length"),0);
+ assert.equal(run("visibleHabitsToday().length"),0);
  assert.equal(run("state.dailyTasks.length"),0);assert.equal(run("state.history.length"),0);assert.equal(run("state.coins"),1000);
  run("state=loadState();const backup=createLifeOSBackup();restoreLifeOSBackup(backup);state=loadState()");
- assert.equal(run("habitTimelineEntries(dateKey(),10).length"),3);
+ assert.equal(run("habitTimelineEntries(dateKey(),10).length"),2);
  assert.equal(run("habitCompletedToday('room')"),false);
 });
 test('Habit timeline drops reject dates, hours outside range and vacation mode',()=>{
@@ -92,12 +93,22 @@ test('Sprint timeline renders one interactive row per scheduled identity with an
  assert.equal((list.innerHTML.match(/data-complete-timeline-habit=/g)||[]).length,10);
  assert.match(list.innerHTML,/10 个习惯/);
  assert.match(list.innerHTML,/data-delete-timeline-habit=/);
+ assert.doesNotMatch(list.innerHTML,/data-sprint-hour=|data-complete-daily-task=|sprint-hour-row/);
 });
-test('Timeline records support independent completion, reorder, move, delete and reload',()=>{
+test('Timeline completion uses the existing reward and Undo ledger; schedule CRUD survives reload',()=>{
  const {run}=runtime();
- run("state.habits=[{id:'a',name:'收拾房间',coins:10,createdDate:dateKey()},{id:'b',name:'网盘',coins:10,createdDate:dateKey()},{id:'c',name:'洗衣服',coins:10,createdDate:dateKey()}];saveDayModes(dateKey(),dateKey(),'sprint');saveSprintRange(10,12);scheduleHabitOnTimeline('a',dateKey(),10);scheduleHabitOnTimeline('b',dateKey(),10);scheduleHabitOnTimeline('c',dateKey(),10);const ids=habitTimelineEntries(dateKey(),10).map(entry=>entry.id)");
+ run("state.habits=[{id:'a',name:'收拾房间',coins:10,createdDate:dateKey()},{id:'b',name:'网盘',coins:5,createdDate:dateKey()},{id:'c',name:'洗衣服',coins:10,createdDate:dateKey()}];saveDayModes(dateKey(),dateKey(),'sprint');saveSprintRange(10,12);scheduleHabitOnTimeline('a',dateKey(),10);scheduleHabitOnTimeline('b',dateKey(),10);scheduleHabitOnTimeline('c',dateKey(),10);const ids=habitTimelineEntries(dateKey(),10).map(entry=>entry.id)");
  assert.equal(run("toggleHabitTimelineSchedule(ids[1])"),true);
- assert.equal(run("habitTimelineEntries(dateKey(),10).map(entry=>entry.completed?'1':'0').join('')"),'010');
+ assert.equal(run("habitCompletedOnDate('b',dateKey())"),true);
+ assert.equal(run('state.coins'),1005);
+ assert.equal(run("toggleHabitTimelineSchedule(ids[1])"),false);
+ assert.equal(run('state.coins'),1005);
+ assert.equal(run("state.history.filter(item=>item.type==='habit_completed').length"),1);
+ run('undoLastAction()');
+ assert.equal(run("habitCompletedOnDate('b',dateKey())"),false);
+ assert.equal(run('state.coins'),1000);
+ assert.equal(run("toggleHabitTimelineSchedule(ids[1])"),true);
+ assert.equal(run('state.coins'),1005);
  assert.equal(run("reorderHabitTimelineSchedule(ids[2],dateKey(),ids[0],false)"),true);
  assert.equal(run("habitTimelineEntries(dateKey(),10).map(entry=>entry.habitId).join(',')"),'c,a,b');
  assert.equal(run("moveHabitTimelineSchedule(ids[1],dateKey(),11)"),true);
@@ -107,9 +118,22 @@ test('Timeline records support independent completion, reorder, move, delete and
  assert.equal(run("habitTimelineEntries(dateKey(),10).map(entry=>entry.habitId).join(',')"),'a');
  run('state=loadState()');
  assert.equal(run("habitTimelineEntries(dateKey(),10).map(entry=>entry.habitId).join(',')"),'a');
- assert.equal(run("habitTimelineEntries(dateKey(),11)[0].completed"),true);
+ assert.equal(run("habitCompletedOnDate('b',dateKey())"),true);
  assert.equal(run('state.habits.map(habit=>habit.id).join(",")'),'a,b,c');
- assert.equal(run('state.coins'),1000);assert.equal(run('state.history.length'),0);
+ assert.equal(run('state.coins'),1005);assert.equal(run("state.history.filter(item=>item.type==='habit_completed').length"),1);
+});
+test('Timeline plans stay in yesterday history and all active habits return to the library next day',()=>{
+ const {run,at}=runtime();
+ run("state.habits=[{id:'a',name:'俄语',coins:10,createdDate:dateKey()},{id:'b',name:'看书',coins:5,createdDate:dateKey()}];saveDayModes(dateKey(),dateKey(),'sprint');saveSprintRange(10,12);scheduleHabitOnTimeline('a',dateKey(),10);scheduleHabitOnTimeline('b',dateKey(),11)");
+ const yesterday=run('dateKey()');
+ assert.equal(run('visibleHabitsToday().length'),0);
+ run("const entries=habitTimelineEntries(dateKey());toggleHabitTimelineSchedule(entries[0].id);toggleHabitTimelineSchedule(entries[1].id)");
+ at('2026-10-19T10:00:00');run('runAutomaticChecks();state=loadState()');
+ assert.equal(run('visibleHabitsToday().map(item=>item.id).join(",")'),'a,b');
+ assert.equal(run('habitTimelineEntries(shiftDateKey(dateKey(),-1)).length'),2);
+ assert.equal(run('habitTimelineEntries(dateKey()).length'),0);
+ assert.equal(run(`habitCompletedOnDate('a','${yesterday}') && habitCompletedOnDate('b','${yesterday}')`),true);
+ assert.equal(run(`habitTimelineEntries('${yesterday}').length`),2);
 });
 test('Timeline persistence failure rolls back schedule edits without touching habits or coins',()=>{
  const {run,context}=runtime();

@@ -162,6 +162,7 @@
       const range = state.dayModes?.sprintRanges?.[day];
       if (!habit || day !== dateKey() || dayMode() !== "sprint" || !habitActiveOnDate(habit, day)
         || !sprintRangeValid(range) || !Number.isInteger(hour) || hour < range.startHour || hour >= range.endHour) return false;
+      if (habitScheduledAsTaskOnDate(habit.id, day) || habitTimelineEntries(day).some(entry => entry.habitId === habit.id)) return false;
       const before = JSON.stringify(state);
       state.habitTimelineSchedulesByDate ||= {};
       const entries = habitTimelineEntries(day);
@@ -226,20 +227,20 @@
     function toggleHabitTimelineSchedule(scheduleId, day = dateKey()) {
       const scheduledDay = scheduledHabitDateKey(day);
       if (scheduledDay !== dateKey()) return false;
-      const entries = habitTimelineEntries(scheduledDay);
-      if (!entries.some(entry => entry.id === String(scheduleId))) return false;
-      const before = JSON.stringify(state);
-      state.habitTimelineSchedulesByDate[scheduledDay] = entries.map(entry => entry.id === String(scheduleId)
-        ? { ...entry, completed: !entry.completed, completedAt: entry.completed ? null : new Date().toISOString() }
-        : entry);
-      return saveHabitTimelineChange(scheduledDay, before);
+      const entry = habitTimelineEntries(scheduledDay).find(item => item.id === String(scheduleId));
+      if (!entry) return false;
+      const habit = state.habits.find(item => item.id === entry.habitId);
+      if (!habit || habitCompletedOnDate(habit.id, scheduledDay) || habitFailedOnDate(habit.id, scheduledDay)) return false;
+      completeHabit(habit.id, null, scheduledDay);
+      return habitCompletedOnDate(habit.id, scheduledDay);
     }
 
     function deleteHabitTimelineSchedule(scheduleId, day = dateKey()) {
       const scheduledDay = scheduledHabitDateKey(day);
       if (scheduledDay !== dateKey()) return false;
       const entries = habitTimelineEntries(scheduledDay);
-      if (!entries.some(entry => entry.id === String(scheduleId))) return false;
+      const removed = entries.find(entry => entry.id === String(scheduleId));
+      if (!removed) return false;
       const before = JSON.stringify(state);
       state.habitTimelineSchedulesByDate[scheduledDay] = normalizeHabitTimelineOrder(
         entries.filter(entry => entry.id !== String(scheduleId)), new Set(entries.map(entry => entry.hour))
@@ -279,12 +280,16 @@
 
     function visibleHabitsToday() {
       const today = dateKey();
-      if (dailyHabitSystemEnabled()) return habitsDueToday().filter(habit => !habitCompletedOnDate(habit.id, today));
+      const scheduled = new Set(habitTimelineEntries(today).map(entry => entry.habitId));
+      if (dailyHabitSystemEnabled()) return habitsDueToday().filter(habit => (
+        !habitCompletedOnDate(habit.id, today) && !scheduled.has(habit.id) && !habitScheduledAsTaskOnDate(habit.id, today)
+      ));
       return state.habits.filter(habit => (
         habitActiveOnDate(habit, today)
         && !habitCompletedOnDate(habit.id, today)
         && !habitFailedOnDate(habit.id, today)
         && !habitScheduledAsTaskOnDate(habit.id, today)
+        && !scheduled.has(habit.id)
       ));
     }
     function deleteHabit(habitId) {

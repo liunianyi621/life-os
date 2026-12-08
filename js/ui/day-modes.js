@@ -34,29 +34,20 @@ function sprintLegacyRows(tasks){return tasks.map(t=>{
   }).join('');}
 function renderSprintHours(tasks){
   const list=document.getElementById('sprintList'),day=dateKey(),range=state.dayModes?.sprintRanges?.[day];
-  const active=document.activeElement,focused=active?.matches('[data-sprint-hour]')?{hour:active.dataset.sprintHour,value:active.value,start:active.selectionStart,end:active.selectionEnd}:null;
-  const mapped=new Set(),rows=[];
+  const rows=[];
   if(range)for(let hour=range.startHour;hour<range.endHour;hour++){
-    const task=sprintHourTask(day,hour),settled=task&&dailyTaskSettled(task);
-    if(task)mapped.add(task.id);
-    const current=new Date().getHours()===hour;
-    const window=sprintHourWindow(day,hour),past=window&&Date.parse(window.endsAt)<=Date.now();
-    const disabled=settled||!window||(!task&&past);
     const scheduled=habitTimelineEntries(day,hour);
     const scheduledHtml=scheduled.length?`<div class="sprint-hour-habits" aria-label="${sprintHourLabel(hour)}已安排习惯">${scheduled.map(entry=>{
       const habit=state.habits.find(item=>item.id===entry.habitId);
       const name=habit?.name||entry.habitName||'已删除习惯';
-      return `<div class="sprint-scheduled-habit${entry.completed?' is-complete':''}" data-scheduled-habit-row="${escapeAttr(entry.id)}" data-hour="${hour}"><div class="sprint-scheduled-habit-main"><button type="button" class="sprint-scheduled-habit-handle" data-habit-timeline-handle="${escapeAttr(entry.id)}" aria-label="拖动${escapeAttr(name)}的排程"><span aria-hidden="true">≡</span></button><span class="sprint-scheduled-habit-name" title="${escapeAttr(name)}">${escapeHtml(name)}</span><button type="button" class="habit-complete-control sprint-scheduled-habit-complete" data-complete-timeline-habit="${escapeAttr(entry.id)}" aria-label="${entry.completed?'取消完成':'完成'} ${escapeAttr(name)}"><span class="habit-empty-circle" aria-hidden="true"></span></button></div><button type="button" class="sprint-scheduled-habit-delete" data-delete-timeline-habit="${escapeAttr(entry.id)}" aria-label="从时间线移除${escapeAttr(name)}">删除</button></div>`;
+      const completed=habitCompletedOnDate(entry.habitId,day);
+      return `<div class="sprint-scheduled-habit${completed?' is-complete':''}" data-scheduled-habit-row="${escapeAttr(entry.id)}" data-hour="${hour}" data-timeline-habit="${escapeAttr(entry.habitId)}"><div class="sprint-scheduled-habit-main"><button type="button" class="sprint-scheduled-habit-handle" data-habit-timeline-handle="${escapeAttr(entry.id)}" aria-label="拖动${escapeAttr(name)}的排程"><span aria-hidden="true">≡</span></button><span class="sprint-scheduled-habit-name" data-timeline-habit-name="${escapeAttr(entry.habitId)}" title="${escapeAttr(name)}">${escapeHtml(name)}</span><button type="button" class="habit-complete-control sprint-scheduled-habit-complete" data-complete-timeline-habit="${escapeAttr(entry.id)}" aria-label="完成 ${escapeAttr(name)}" ${completed?'disabled':''}><span class="habit-empty-circle" aria-hidden="true"></span></button></div><button type="button" class="sprint-scheduled-habit-delete" data-delete-timeline-habit="${escapeAttr(entry.id)}" aria-label="从时间线移除${escapeAttr(name)}">删除</button></div>`;
     }).join('')}</div>`:'';
-    const hourHeading=`<div class="sprint-hour-heading"><span>${sprintHourLabel(hour)}–${sprintHourLabel(hour+1)}</span><span>${scheduled.length} 个习惯</span></div>`;
-    rows.push(`<div class="sprint-hour-group" data-habit-timeline-hour="${hour}">${hourHeading}<form class="sprint-hour-row${current?' is-current':''}" data-sprint-hour-form data-day="${day}"><time aria-label="${sprintHourLabel(hour)}"><span class="sprint-hour-full">${sprintHourLabel(hour)}</span><span class="sprint-hour-short" aria-hidden="true">${String(hour).padStart(2,'0')}</span></time><input data-sprint-hour="${hour}" data-day="${day}" aria-label="${sprintHourLabel(hour)}任务" value="${escapeAttr(task?.name||'')}" ${disabled?'disabled':''} enterkeyhint="done" autocomplete="off">${settled?`<span class="sprint-hour-status ${task.status==='completed'?'is-complete':''}">${task.status==='completed'?'已完成':'已失败'}</span>`:task?`<button type="button" class="habit-complete-control" data-complete-daily-task="${escapeAttr(task.id)}" aria-label="完成 ${escapeAttr(task.name)}"><span class="habit-empty-circle" aria-hidden="true"></span></button>`:'<button class="habit-complete-control sprint-hour-empty" type="button" disabled aria-label="该时段暂无任务"><span class="habit-empty-circle" aria-hidden="true"></span></button>'}</form>${scheduledHtml}</div>`);
+    const count=scheduled.length?`<span>${scheduled.length} 个习惯</span>`:'';
+    const hourHeading=`<div class="sprint-hour-heading"><span>${sprintHourLabel(hour)}–${sprintHourLabel(hour+1)}</span>${count}</div>`;
+    rows.push(`<div class="sprint-hour-group" data-habit-timeline-hour="${hour}">${hourHeading}${scheduledHtml}</div>`);
   }
-  const legacy=tasks.filter(t=>!mapped.has(t.id));
-  // Replacing an input is not a user blur; preserve its draft and keyboard focus.
-  sprintRendering=true;
-  try{list.innerHTML=(rows.length?`<div class="sprint-hours">${rows.join('')}</div>`:'')+(legacy.length?`<div class="sprint-legacy"><h3>已有时间任务</h3>${sprintLegacyRows(legacy)}</div>`:'');}
-  finally{sprintRendering=false;}
-  if(focused){const input=list.querySelector(`[data-sprint-hour="${focused.hour}"]`);if(input&&!input.disabled){input.value=focused.value;input.focus({preventScroll:true});input.setSelectionRange(focused.start,focused.end);}}
+  list.innerHTML=rows.length?`<div class="sprint-hours">${rows.join('')}</div>`:'';
 }
 function openSprintRangeSheet(){
   if(dayMode()!=='sprint')return;

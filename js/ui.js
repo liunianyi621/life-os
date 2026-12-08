@@ -3,6 +3,7 @@
     let activeCalendarEventPress = null;
     let activeHabitDrag = null;
     let activeTimelineSwipe = null;
+    let activeTimelineHabitPress = null;
     let habitTouchListenersInstalled = false;
     let suppressCalendarEventTap = false;
     let suppressCalendarDateTap = false;
@@ -604,6 +605,36 @@
       const open = !cancelled && swipe.offset <= -34;
       swipe.row.classList.toggle("is-swiped", open);
       swipe.row.style.removeProperty("--timeline-swipe-offset");
+    }
+
+    function beginTimelineHabitPress(event) {
+      if (event.button !== undefined && event.button !== 0) return;
+      const name = event.target.closest?.("[data-timeline-habit-name]");
+      if (!name) return;
+      const press = { name, pointerId: event.pointerId, x: event.clientX, y: event.clientY, timer: null, opened: false };
+      press.timer = window.setTimeout(() => {
+        if (activeTimelineHabitPress !== press) return;
+        press.opened = true;
+        suppressNextCardTap = true;
+        openHabitSheet(name.dataset.timelineHabitName);
+      }, 500);
+      activeTimelineHabitPress = press;
+    }
+
+    function moveTimelineHabitPress(event) {
+      const press = activeTimelineHabitPress;
+      if (!press || press.pointerId !== event.pointerId || press.opened) return;
+      if (Math.hypot(event.clientX - press.x, event.clientY - press.y) > 10) {
+        clearTimeout(press.timer);
+        activeTimelineHabitPress = null;
+      }
+    }
+
+    function endTimelineHabitPress(event) {
+      const press = activeTimelineHabitPress;
+      if (!press || (event.pointerId !== undefined && press.pointerId !== event.pointerId)) return;
+      clearTimeout(press.timer);
+      activeTimelineHabitPress = null;
     }
 
     function triggerReviewLongPress(press) {
@@ -1399,6 +1430,7 @@
     document.addEventListener("touchstart", beginHabitTouchDrag, HABIT_TOUCH_LISTENER_OPTIONS);
     document.addEventListener("pointerdown", beginHabitPointerDrag);
     document.addEventListener("pointerdown", beginTimelineScheduleSwipe);
+    document.addEventListener("pointerdown", beginTimelineHabitPress);
     document.addEventListener("pointerdown", beginSwipe);
     document.addEventListener("pointerdown", beginReviewPress);
     document.addEventListener("pointerdown", beginHeatmapPress);
@@ -1406,6 +1438,7 @@
     document.addEventListener("pointerdown", beginCalendarEventPress);
     document.addEventListener("pointermove", moveHabitPointerDrag, { passive: false });
     document.addEventListener("pointermove", moveTimelineScheduleSwipe, { passive: false });
+    document.addEventListener("pointermove", moveTimelineHabitPress, { passive: true });
     document.addEventListener("pointermove", moveSwipe, { passive: false });
     document.addEventListener("pointermove", moveReviewPress, { passive: false });
     document.addEventListener("pointermove", moveHeatmapPress, { passive: false });
@@ -1414,6 +1447,8 @@
     document.addEventListener("pointerup", endHabitPointerDrag);
     document.addEventListener("pointerup", endTimelineScheduleSwipe);
     document.addEventListener("pointercancel", event => endTimelineScheduleSwipe(event, true));
+    document.addEventListener("pointerup", endTimelineHabitPress);
+    document.addEventListener("pointercancel", endTimelineHabitPress);
     document.addEventListener("pointerup", endSwipe);
     document.addEventListener("pointerup", endReviewPress);
     document.addEventListener("pointerup", endHeatmapPress);
@@ -1897,16 +1932,16 @@
     });
 
     document.addEventListener("selectstart", event => {
-      if (event.target.closest?.("[data-habit-card], [data-reschedule-task], [data-habit-handle], [data-daily-task-handle], [data-habit-timeline-handle]")) event.preventDefault();
+      if (event.target.closest?.("[data-habit-card], [data-reschedule-task], [data-habit-handle], [data-daily-task-handle], [data-habit-timeline-handle], [data-timeline-habit-name]")) event.preventDefault();
     });
     document.addEventListener("selectionchange", () => {
       if (activeHabitDrag?.phase === "dragging") document.getSelection?.()?.removeAllRanges();
     });
     document.addEventListener("contextmenu", event => {
-      if (event.target.closest?.("[data-habit-card], [data-reschedule-task], [data-habit-handle], [data-daily-task-handle], [data-habit-timeline-handle]")) event.preventDefault();
+      if (event.target.closest?.("[data-habit-card], [data-reschedule-task], [data-habit-handle], [data-daily-task-handle], [data-habit-timeline-handle], [data-timeline-habit-name]")) event.preventDefault();
     });
     document.addEventListener("dragstart", event => {
-      if (event.target.closest?.("[data-habit-card], [data-reschedule-task], [data-habit-handle], [data-daily-task-handle], [data-habit-timeline-handle]")) event.preventDefault();
+      if (event.target.closest?.("[data-habit-card], [data-reschedule-task], [data-habit-handle], [data-daily-task-handle], [data-habit-timeline-handle], [data-timeline-habit-name]")) event.preventDefault();
     });
 
     installSheetViewportSync();
